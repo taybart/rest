@@ -2,8 +2,6 @@ module github.com/taybart/rest
 
 go 1.27.0
 
-replace github.com/taybart/midnight => ../midnight/midnight
-
 require (
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.3

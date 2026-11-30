@@ -61,6 +61,10 @@ schema = 3
     version = 'v1.6.9'
     hash = 'sha256-4koi7kfuZtY+wJQuBTo75KAsU+4QqdiTQVldhgukmww='
 
+  [mod.'github.com/taybart/midnight']
+    version = 'v0.0.0-20261125231022-8f428e2bbe32'
+    hash = 'sha256-97cjFpQowh1zLoeLoCiFdXjPAiJix2J/Zfmc+aIr5sU='
+
   [mod.'github.com/zclconf/go-cty']
     version = 'v1.19.0'
     hash = 'sha256-ouk+sVYv5bdDCHjC7k6AgrXiUg1OCtXbdg1209Q3VKE='
