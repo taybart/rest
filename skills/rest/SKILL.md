@@ -58,6 +58,11 @@ rest -f api.rest -l "login" -e curl
 # systemd template unit rest@.service: rest@<site> runs `rest -s -f .` in /var/www/<site>
 # (see references/SERVER.md#running-as-a-service)
 rest -e systemd  # -f site.rest also checks the file has a server block
+
+# static sites: scaffold one, then export the server block's GET pages + directory to dist/
+# (handlers w/ path params need export = ["/posts/a", ...]; see references/SERVER.md#static-sites--e-static---new)
+rest --new my-site
+rest -f . -e static [--out dir]
 ```
 
 ### Server

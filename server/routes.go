@@ -88,7 +88,9 @@ func (s *Server) registerHandlerFns(fallback http.HandlerFunc) {
 		if pattern == "/" {
 			rootRegistered = true
 		}
-		log.Infof("registering handler %s%s%s\n", log.Blue, pattern, log.Reset)
+		if !s.Config.Quiet {
+			log.Infof("registering handler %s%s%s\n", log.Blue, pattern, log.Reset)
+		}
 		switch {
 		case handler.WS:
 			s.Router.HandleFunc(pattern, s.HandleWSEcho("*"))
@@ -97,7 +99,9 @@ func (s *Server) registerHandlerFns(fallback http.HandlerFunc) {
 		}
 		if handler.Page != "" {
 			actions := pageActionsHandler(handler)
-			log.Infof("registering page actions %s%s%s\n", log.Blue, handlerPattern(actions), log.Reset)
+			if !s.Config.Quiet {
+				log.Infof("registering page actions %s%s%s\n", log.Blue, handlerPattern(actions), log.Reset)
+			}
 			s.Router.HandleFunc(handlerPattern(actions), s.logged(gzipHandler(s.CustomHandlerFn(actions))))
 		}
 	}

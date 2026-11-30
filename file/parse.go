@@ -406,6 +406,9 @@ func (p *Parser) Server() (server.Config, error) {
 			} else if handler.BrowserCache != "" {
 				return serv, fmt.Errorf("handler %s %s: browser_cache needs cache", handler.Method, handler.Path)
 			}
+			if err := p.parseHandlerExport(handler); err != nil {
+				return serv, err
+			}
 			if serv.Handlers[k].Proxy, err = p.parseProxy(handler.ProxyHCL, handler.Proxy); err != nil {
 				return serv, fmt.Errorf("handler %s %s: proxy: %w", handler.Method, handler.Path, err)
 			}

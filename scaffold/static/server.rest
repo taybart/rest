@@ -1,0 +1,31 @@
+# __SITE__
+#   make dev     work on it (live reload)
+#   make build   the static site, in dist/
+#
+# The handlers are the site's pages, anything else (css, images, ...) comes
+# from public/.
+
+server {
+  address   = "localhost:7777"
+  directory = "public"
+
+  handler "GET" "/{$}" {
+    fn = <<-MN
+      local Home = require('src/pages/home')
+      return <Home/>
+    MN
+  }
+
+  handler "GET" "/404.html" {
+    fn = <<-MN
+      local NotFound = require('src/pages/not_found')
+      return { status = 404, body = <NotFound/> }
+    MN
+  }
+
+  # The site's url, for canonical and og:url links in the static export
+  # (without it they're left out).
+  # export {
+  #   base_url = "https://example.com"
+  # }
+}

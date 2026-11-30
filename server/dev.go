@@ -45,6 +45,7 @@ const devMorphPath = "/_rest/idiomorph.js"
 type devMode struct {
 	sources map[string]bool // abs paths a change to restarts rest
 	dir     string          // abs directory, for css paths
+	ignore  []string        // abs dirs whose changes are ignored (the static export's output)
 
 	mu      sync.Mutex
 	clients map[chan string]bool
@@ -58,7 +59,28 @@ func newDevMode(c Config) *devMode {
 	if c.Dir != "" {
 		d.dir, _ = filepath.Abs(c.Dir)
 	}
+	for _, dir := range c.DevIgnore {
+		if abs, err := filepath.Abs(dir); err == nil {
+			d.ignore = append(d.ignore, abs)
+		}
+	}
 	return d
+}
+
+// ignored is true for a path under one of the ignored dirs
+func (d *devMode) ignored(abs string) bool {
+	for _, dir := range d.ignore {
+		if within(dir, abs) {
+			return true
+		}
+	}
+	return false
+}
+
+// within is true if abs is dir or under it
+func within(dir, abs string) bool {
+	rel, err := filepath.Rel(dir, abs)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func (d *devMode) routes(mux *http.ServeMux) {
@@ -151,22 +173,36 @@ func (d *devMode) listen() {
 // handle reacts to a batch of changed files (relative to the working
 // directory), true if rest needs a restart
 func (d *devMode) handle(paths []string) bool {
-	css := []string{}
+	kept := make([]string, 0, len(paths))
+	abss := make([]string, 0, len(paths))
 	for _, p := range paths {
 		abs, err := filepath.Abs(p)
-		if err != nil {
+		if err != nil || d.ignored(abs) {
 			continue
 		}
+		kept = append(kept, p)
+		abss = append(abss, abs)
+	}
+	if len(kept) == 0 {
+		return false
+	}
+	paths = kept
+	// a source anywhere in the batch restarts (checked before anything else
+	// decides what the batch is)
+	for i, abs := range abss {
 		if d.sources[abs] {
-			log.Infof("dev: %s changed, restarting\n", p)
+			log.Infof("dev: %s changed, restarting\n", paths[i])
 			return true
 		}
-		if url, ok := d.cssURL(abs); ok {
-			css = append(css, url)
-		} else {
+	}
+	css := []string{}
+	for _, abs := range abss {
+		url, ok := d.cssURL(abs)
+		if !ok {
 			css = nil // (anything else reloads the page anyway)
 			break
 		}
+		css = append(css, url)
 	}
 	if len(css) > 0 {
 		log.Infof("dev: %s changed, updating styles\n", strings.Join(paths, ", "))
@@ -185,10 +221,10 @@ func (d *devMode) cssURL(abs string) (string, bool) {
 	if d.dir == "" || filepath.Ext(abs) != ".css" {
 		return "", false
 	}
-	rel, err := filepath.Rel(d.dir, abs)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	if !within(d.dir, abs) {
 		return "", false
 	}
+	rel, _ := filepath.Rel(d.dir, abs)
 	return "/" + filepath.ToSlash(rel), true
 }
 

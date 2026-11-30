@@ -69,6 +69,33 @@ type Handler struct {
 	Response    *Response `hcl:"response,block"`
 	Expect      *Expect   `json:"expect,omitempty" hcl:"expect,block"`
 	Lang        string    `json:"-"`
+	// export = false | ["/paths", ...]: what the static export (rest -e
+	// static) writes for this handler, set by the parser from ExportHCL.
+	// ExportPaths are the concrete paths of a handler w/ path params.
+	ExportHCL   hcl.Expression `json:"-" hcl:"export,optional"`
+	ExportPaths []string       `json:"export,omitempty"`
+	NoExport    bool           `json:"-"`
+}
+
+// Export configures the static export (rest -e static, see
+// exports/static.go).
+type Export struct {
+	// Out is the output dir (default DefaultExportOut)
+	Out string `json:"out,omitempty" hcl:"out,optional"`
+	// BaseURL is the site's url, the scheme and host of the export's requests
+	// (so rest.req.url is the real one, ex. for canonical links)
+	BaseURL string `json:"base_url,omitempty" hcl:"base_url,optional"`
+}
+
+// DefaultExportOut is the static export's output dir
+const DefaultExportOut = "dist"
+
+// ExportOut is the static export's output dir
+func (c Config) ExportOut() string {
+	if c.Export != nil && c.Export.Out != "" {
+		return c.Export.Out
+	}
+	return DefaultExportOut
 }
 
 // Expect declares what a handler accepts. Requests that don't match get a
@@ -124,10 +151,14 @@ type Config struct {
 	Middlewares []*Middleware  `hcl:"middleware,block"`
 	Handlers    []*Handler     `hcl:"handler,block"`
 	SPA         bool           `hcl:"spa,optional"`
+	Export      *Export        `json:"export,omitempty" hcl:"export,block"`
 	// Dev is dev mode (see dev.go), DevSources the files a change to
 	// restarts it (the rest file, imports, read()'s)
 	Dev        bool     `json:"-"`
 	DevSources []string `json:"-"`
+	// DevIgnore are dirs whose changes dev mode ignores (the static export's
+	// output, so an export doesn't reload pages)
+	DevIgnore []string `json:"-"`
 	// set by the parser
 	SetupLang string
 	// runs the file's request blocks (rest.request in lua)

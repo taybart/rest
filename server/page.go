@@ -65,3 +65,13 @@ if not ok or type(body) ~= 'table' or type(body.id) ~= 'string' then
 end
 return require('midnight.markup').dispatch(body.id, body.data)
 `
+
+// KeptStates is how many lua states the server is keeping (for interactive
+// pages' and stateful handlers' later requests). A request that adds one
+// can't be served as a static file (see exports/static.go).
+func (s *Server) KeptStates() int {
+	if s.states == nil {
+		return 0
+	}
+	return s.states.Len()
+}
