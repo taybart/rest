@@ -98,6 +98,7 @@ func RegisterModules(l *lua.LState) error {
 	registerJSONModule(l)
 	registerJWTModule(l)
 	registerNanoIDModule(l)
+	registerSQLiteModule(l)
 	registerULIDModule(l)
 	registerURLModule(l)
 	registerUUIDModule(l)

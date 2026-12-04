@@ -12,6 +12,12 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
   list their pages with `export = [...]`, and `export = false` leaves one out.
   `export { base_url }` makes `rest.req.url` the site's real url in the export.
   See "Static sites" in doc/SERVER.md.
+- **`sqlite` in scripts.** `sqlite.open(path)` gives a database with
+  `db:exec`, `db:query`, `db:row`, and `db:tx(fn)`, with positional (`?`) or
+  named (`:name`) params. Databases are shared by path across a server's
+  requests and use WAL mode. Pure go (modernc.org/sqlite), so builds stay
+  `CGO_ENABLED=0`; not available in the wasm build. See "SQLite" in
+  doc/CLIENT.md.
 - **`rest --new <dir>`** makes a new static site: midnight pages, a layout, a
   `Meta` component, `dev.sh`, and a `Makefile` (`make dev`, `make build`).
 

@@ -581,6 +581,22 @@ setup = <<LUA
 LUA
 ```
 
+For data that should outlive the server (or is too big for memory), use `sqlite` (see [SQLite](CLIENT.md#sqlite)). A database is opened once per path and shared by every request, so handlers can just open it:
+
+```hcl
+setup = <<MN
+    sqlite.open("data/app.db"):exec("create table if not exists hits (path text, at integer)")
+MN
+
+handler "GET" "/{$}" {
+    fn = <<MN
+        local db = sqlite.open("data/app.db")
+        db:exec("insert into hits values (?, ?)", rest.req.url, os.time())
+        return { status = 200, body = json.encode(db:row("select count(*) as n from hits")) }
+    MN
+}
+```
+
 ### Middleware
 
 You can define reusable `middleware` blocks in `server` and reference them on any `handler` via `middleware = ["name"]` (including `fn`, `response`, and `proxy` handlers).

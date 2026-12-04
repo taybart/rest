@@ -335,6 +335,9 @@ There are a couple of global libraries available to you:
 - `ulid` - generate and validate ULIDs (`ulid.new([ms])` or `ulid([ms])`, `ulid.is_ulid(str)`, `ulid.timestamp(str)`)
 - `nanoid` - generate and validate NanoIDs (`nanoid.new([size [, alphabet]])` or `nanoid([size [, alphabet]])`, `nanoid.is_nanoid(str [, size])`)
 
+*storage*
+- `sqlite` - sqlite databases, see [SQLite](#sqlite) below (`sqlite.open(path)`, `db:exec(sql, ...)`, `db:query(sql, ...)`, `db:row(sql, ...)`, `db:tx(fn)`)
+
 *utils*
 - `colors` - adds terminal color escape codes and formatting functions for extra points
 - `inspect` - used to inspect lua values
@@ -391,6 +394,44 @@ Hooks are also passed a `rest` table that contains the following:
 - `rest.res:header_values(key)` - case-insensitive lookup returning a table of values and matched key (or `nil`)
 - `rest.res:cookie(name)` - get the value of a response cookie by name (and a second return value with cookie attributes when set via `Set-Cookie`)
 - `rest.res:json()` - the body, decoded from json
+
+### SQLite
+
+`sqlite.open(path)` opens (or creates) a sqlite database. The path is relative to the working directory, like `read()` and `require()`, and `":memory:"` is an in-memory one. A database is opened once per path and shared by every script that opens it (ex. every request of a server), so open it wherever it's needed. Files use WAL mode with a 5s busy timeout, so readers don't block the writer and concurrent writers wait their turn. The driver is pure go, so it's in every build except wasm (where `sqlite.open` errors).
+
+```lua
+local db = sqlite.open("data/app.db")
+
+-- exec runs statements (several at once without params), returns { changes, last_id }
+db:exec([[
+  create table if not exists users (id integer primary key, name text not null, admin integer);
+  create index if not exists users_name on users (name);
+]])
+local res = db:exec("insert into users (name, admin) values (?, ?)", "alice", true)
+print(res.last_id)
+
+-- params: positional (`?`) as args or one list, or named (`:name`) as one table
+db:exec("insert into users (name) values (?)", { "bob" })
+db:exec("update users set admin = :admin where name = :name", { name = "bob", admin = false })
+
+-- query returns a list of rows (column name -> value), row the first one or nil
+for _, u in ipairs(db:query("select * from users where admin = ?", 1)) do
+  print(u.id, u.name)
+end
+local n = db:row("select count(*) as n from users").n
+
+-- tx commits when fn returns (and returns what it returned),
+-- or rolls back and re-raises if it errors
+db:tx(function(tx)
+  tx:exec("insert into users (name) values (?)", "carol")
+  tx:exec("insert into users (name) values (?)", "dave")
+end)
+```
+
+- Params can be nil, booleans (stored as 1 / 0), numbers (whole numbers are integers), or strings. Tables are an error: `json.encode` them into a text column.
+- In rows, NULL columns are nil (absent), integers and reals are numbers, and text and blobs are strings.
+- SQL errors raise lua errors (`sqlite: ...`), so use `pcall` to handle them.
+- Call methods with a colon (`db:exec`, not `db.exec`).
 
 ### exports
 
