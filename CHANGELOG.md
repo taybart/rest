@@ -2,6 +2,28 @@
 
 Release notes from the [GitHub releases](https://github.com/taybart/rest/releases), newest first.
 
+## Unreleased
+
+### New
+
+- **Static sites.** `rest -f . -e static` exports a server block's pages (and
+  its `directory`) to `dist/` (or `--out`, or `export { out }`), requesting
+  each `GET` handler through the server's router. Handlers with path params
+  list their pages with `export = [...]`, and `export = false` leaves one out.
+  `export { base_url }` makes `rest.req.url` the site's real url in the export.
+  See "Static sites" in doc/SERVER.md.
+- **`rest --new <dir>`** makes a new static site: midnight pages, a layout, a
+  `Meta` component, `dev.sh`, and a `Makefile` (`make dev`, `make build`).
+
+### Fixes
+
+- **Dev mode restarts for a changed rest file anywhere in a batch.** A rest
+  file (or import, or `read()` file) after a file that isn't css under the
+  `directory` used to only reload pages, so the old handlers kept running.
+- **Dev mode ignores the static export's output dir**, so an export doesn't
+  reload pages.
+- **`quiet = true` also quiets the "registering handler" lines.**
+
 ## [v0.13.0](https://github.com/taybart/rest/releases/tag/v0.13.0) - 2026-11-26
 
 ### Behaviour changes

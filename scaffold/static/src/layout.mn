@@ -1,0 +1,20 @@
+-- The page shell.
+--
+--   <Layout title="About" description="..." image="/og.png">...</Layout>
+--
+-- Styles and scripts are files in public/ (not `css()` or inline <script>s),
+-- so the site works with a strict Content-Security-Policy.
+local Meta = require('src/components/meta')
+
+return (props) -> <html lang="en">
+  <head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <Meta title={props.title} description={props.description} image={props.image} robots={props.robots}/>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
+    <link rel="stylesheet" href="/css/styles.css"/>
+  </head>
+  <body>
+    {props.children}
+  </body>
+</html>

@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/url"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -241,24 +242,61 @@ func (rest *Rest) RunServer() error {
 // Server makes the file's server, which can run its request blocks
 // (rest.request in lua).
 func (rest *Rest) Server() (*server.Server, error) {
-	config, err := rest.Parser.Server()
+	config, err := rest.serverConfig()
 	if err != nil {
 		return nil, err
+	}
+	return server.New(config), nil
+}
+
+// serverConfig is the file's server block, w/ its requester (and dev mode)
+func (rest *Rest) serverConfig() (server.Config, error) {
+	config, err := rest.Parser.Server()
+	if err != nil {
+		return config, err
 	}
 	// the server's requests don't share cookies (between its users)
 	cfg := rest.Parser.Config
 	cfg.NoCookies = true
 	c, err := client.New(cfg)
 	if err != nil {
-		return nil, err
+		return config, err
 	}
 	config.Requester = rest.Requester(c)
 	if rest.Dev {
 		config.Dev = true
 		// (after Server(), which evaluated the block's read()s)
 		config.DevSources = rest.Parser.Sources()
+		// (an export doesn't reload pages)
+		config.DevIgnore = []string{config.ExportOut()}
 	}
-	return server.New(config), nil
+	return config, nil
+}
+
+// ExportStatic writes the server block's pages and directory as a static
+// site (see exports/static.go), to out (default the block's export out, or
+// dist), logging what it wrote to w
+func (rest *Rest) ExportStatic(w io.Writer, out string) error {
+	if rest.filename == "-" {
+		return errors.New("static: needs a file, not stdin")
+	}
+	if rest.Dev {
+		return errors.New("static: can't export in dev mode")
+	}
+	config, err := rest.serverConfig()
+	if err != nil {
+		return err
+	}
+	if config.Addr == "" {
+		return errors.New("static: missing required server block")
+	}
+	// (the export prints its own lines)
+	config.Quiet = true
+	return exports.ToStatic(server.New(config), exports.StaticOptions{
+		Out:     out,
+		FileDir: filepath.Dir(rest.filename),
+		Log:     w,
+	})
 }
 
 func (rest *Rest) Export(export, label string, block int) error {
@@ -298,7 +336,11 @@ func (rest *Rest) ExportTo(w io.Writer, export, label string, block int) error {
 		fmt.Fprintln(w, "postman")
 		fmt.Fprintln(w, "openapi")
 		fmt.Fprintln(w, "systemd")
+		fmt.Fprintln(w, "static")
 		return nil
+	}
+	if export == "static" {
+		return rest.ExportStatic(w, "")
 	}
 	if export == "systemd" {
 		return rest.ExportSystemd(w)

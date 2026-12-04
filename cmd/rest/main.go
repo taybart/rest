@@ -17,6 +17,7 @@ import (
 	"github.com/taybart/rest/file"
 	"github.com/taybart/rest/imports"
 	restlua "github.com/taybart/rest/lua"
+	"github.com/taybart/rest/scaffold"
 	"github.com/taybart/rest/server"
 	"golang.org/x/term"
 )
@@ -27,11 +28,11 @@ func usage(u args.Usage) {
 	}
 	server := []string{
 		"addr", "serve", "dir", "spa", "file", "dev",
-		"cors", "response", "tls", "tailscale", "quiet",
+		"cors", "response", "tls", "tailscale", "quiet", "new",
 	}
 	client := []string{
 		"file", "block", "label",
-		"test", "socket", "export", "import", "side", "verbose",
+		"test", "socket", "export", "out", "import", "side", "verbose",
 	}
 
 	var usage strings.Builder
@@ -137,6 +138,12 @@ var (
 				Short: "e",
 				Help:  "Export file to specified language (use ls to list)",
 			},
+			"out": {
+				Help: "Output dir for -e static (default the server's export { out }, or dist)",
+			},
+			"new": {
+				Help: "Make a new static site in this dir: pages in midnight, a dev server (make dev), and a static export (make build)",
+			},
 			"import": {
 				Short: "i",
 				Help:  "Scaffold a rest file from an OpenAPI spec (json), printed to stdout",
@@ -192,6 +199,8 @@ var (
 		Socket     string `arg:"socket"`
 		Test       string `arg:"test"`
 		Export     string `arg:"export"`
+		Out        string `arg:"out"`
+		New        string `arg:"new"`
 		Import     string `arg:"import"`
 		Side       string `arg:"side"`
 		IgnoreFail bool   `arg:"ignore-fail"`
@@ -398,6 +407,10 @@ func run() error {
 		return importSpec(c.Import, c.Side, c.Addr)
 	}
 
+	if c.New != "" {
+		return scaffold.Static(c.New, os.Stdout)
+	}
+
 	/**********
 	 * SERVER *
 	 **********/
@@ -475,6 +488,12 @@ func run() error {
 		}
 	}
 
+	if c.Export == "static" {
+		return f.ExportStatic(os.Stdout, c.Out)
+	}
+	if c.Out != "" {
+		return errors.New("--out is for -e static")
+	}
 	if c.Export != "" {
 		log.Debugf("exporting file %s to %s\n", c.File, c.Export)
 		return f.Export(c.Export, c.Label, c.Block)

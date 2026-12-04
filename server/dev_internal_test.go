@@ -163,6 +163,22 @@ func TestDevHandle(t *testing.T) {
 	if e := next(); e != "reload " {
 		t.Errorf("css outside: %q", e)
 	}
+	// a source restarts wherever it is in the batch (it used to be missed
+	// after a file that isn't css in the directory)
+	if !s.dev.handle([]string{"dist/x.css", "src/page.mn", "site.rest"}) {
+		t.Error("a source after other files didn't restart")
+	}
+	// changes under an ignored dir (the static export's) do nothing
+	s.dev.ignore = []string{filepath.Join(wd, "dist")}
+	if s.dev.handle([]string{"dist/index.html", "dist/css/site.css"}) {
+		t.Error("an ignored dir restarted")
+	}
+	if s.dev.handle([]string{"dist/site.rest", "src/page.mn"}) {
+		t.Error("an ignored dir restarted")
+	}
+	if e := next(); e != "reload " {
+		t.Errorf("ignored + page: %q", e)
+	}
 }
 
 // under run -w: hello, then a restart for a source change

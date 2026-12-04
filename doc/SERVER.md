@@ -264,7 +264,7 @@ Scripts (`fn`, `page`, `setup`, middleware) can be written in
 `<<-MN` / `<<-MIDNIGHT`) heredoc, or by reading a `.mn` (or `.midnight`) file (`fn = read("./handler.mn")`).
 Anything else is lua. midnight's `match` and markup work too.
 
-Midnight modules can be `require`d too (`require('app')` finds `./app.mn`).
+Midnight modules can be `require`d too (`require('app')` finds `./app.mn`, `require('src/pages/home')` finds `./src/pages/home.mn`).
 Scripts and modules are compiled once (a changed file is compiled again), so
 they're cheap to use from every request.
 
@@ -395,10 +395,71 @@ run -w rest,mn,md,css rest -s -f . --dev
 | the rest file, an import, or a file `read()` read | rest restarts (they're read when the file is parsed), then the page reloads like below |
 | a `.css` file under `directory` | the page swaps that stylesheet, without reloading |
 | anything else (pages and their modules, markdown, js, ...) | the page is re-rendered and morphed in (with idiomorph), so scroll, focus, and what's typed stay. Interactive pages (with actions) reload instead, their lua state is per page load |
+| anything under the static export's output dir (`dist/`, see below) | nothing |
+
+A batch of changes with a source in it anywhere restarts rest.
 
 The page listens on `/_rest/dev` (server sent events) and loads idiomorph from
 `/_rest/idiomorph.js` when it doesn't have it. Neither exists without `--dev`, and
 without it no script is added.
+
+### Static sites (`-e static`, `--new`)
+
+A server block can be exported as a static site: develop it with `--dev`,
+deploy the files.
+
+```sh
+rest --new my-site          # a new site: pages in midnight, make dev / make build
+rest -f . -e static         # the server block's pages -> dist/
+rest -f . -e static --out x # -> x/
+```
+
+The export requests each page through the server's own router (in-process, no
+port), so middleware, `fn` / `page` / `response` / `proxy`, and patterns work
+like when it's served, and writes each body to a file. The server's
+`directory` is copied in first (except `.DS_Store` and `_*` files and dirs),
+then the pages go over it. Every page is rendered before anything is
+written, so a failing page leaves the last export as it was.
+
+- **Which handlers:** every `GET` handler without path params. A handler
+  with params lists its pages with `export`, and `export = false` leaves a
+  handler out:
+
+  ```hcl
+  handler "GET" "/posts/{slug}" {
+    export = ["/posts/hello", "/posts/again"]
+    fn     = <<-MN
+      return <Post slug={rest.req:path_value('slug')}/>
+    MN
+  }
+  ```
+
+  Handlers with params and no `export` are skipped (with a note).
+- **Files:** `/`, `/x/` (and `/{$}`, `/x/{$}`) -> `index.html` in that dir,
+  `/x.html` (any extension) -> that file, `/x` -> `x/index.html` (so `/x`
+  works on any static host).
+- **Status:** 2xx responses are written, and so are error responses for paths
+  with an extension (ex. a `/404.html` handler that returns a 404, a static
+  host's error page). A redirect, any other error (a 500, a 401 from
+  middleware), or an interactive page / `stateful` handler (they keep a lua
+  state, which a static file can't run) fails the export.
+- **Requests:** a plain `GET`: no query, cookies, or `Accept-Encoding`, and never
+  in dev mode (no dev script). `rest.req.url` is just the path, unless the
+  server block has `export { base_url = "https://example.com" }`, which makes
+  it the full url (ex. for canonical links).
+- **Output dir:** `export { out = "..." }` or `--out` (default `dist`). It's
+  cleaned first. It can't be the rest file's dir (or one above it), or
+  overlap `directory`. A page that replaces a file from `directory` (ex. a
+  stale `public/index.html` next to a `/{$}` handler) is noted. Dev mode
+  ignores changes under it.
+
+`rest --new <dir>` makes a site to start from (`dir` must not exist or be
+empty): `server.rest` (`/` and `/404.html`), `src/layout.mn`,
+`src/components/meta.mn` (title, description, canonical, og / twitter tags),
+`src/pages/`, `public/` (css,
+favicon), `dev.sh` (`run -w ... --dev`), a `Makefile` (`make dev`, `make build`,
+`make clean`), and a `.gitignore` for `dist/`. Styles are a css file instead of
+`css()`, so the site works with a strict `Content-Security-Policy`.
 
 ### Running as a service
 

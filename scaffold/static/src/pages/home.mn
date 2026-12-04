@@ -1,0 +1,14 @@
+local Layout = require('src/layout')
+
+-- (text and an element on the next line are joined without a space, like
+-- JSX: use {' '} where one's needed)
+return () -> <Layout title="__SITE__" description="A small static site.">
+  <main class="page">
+    <h1>__SITE__</h1>
+    <p>
+      Edit <code>src/pages/home.mn</code> and this page reloads. Add a page with
+      a handler in <code>server.rest</code>, and put css, images and
+      scripts in <code>public/</code>.
+    </p>
+  </main>
+</Layout>
