@@ -104,7 +104,27 @@ locals {
 }
 ```
 
-Import paths are relative to the importing file. Absolute paths and `~/` (your home directory) also work, so a shared library can live in one place, e.g. `imports = ["~/.dotfiles/rest/lib.rest"]`. `read()` expands `~/` the same way.
+Import paths are relative to the importing file. Absolute paths and `~/` (your home directory) also work. `read()` expands `~/` the same way.
+
+#### Global library
+
+Paths starting with `lib:` are looked up in your library instead, so templates and base requests you use everywhere can live in one place:
+
+```hcl
+imports = [
+  "lib:work/auth",                 # ~/.config/rest/lib/work/auth.rest, requests are auth::label
+  { pauth = "lib:personal/auth" }, # an alias, requests are pauth::label
+  "./helpers.rest",
+]
+```
+
+- The library is `$XDG_CONFIG_HOME/rest/lib`, `~/.config/rest/lib` by default (macOS too).
+- `REST_LIB` adds dirs searched first, separated by `:` like `PATH`, e.g. `REST_LIB=~/work/rest-lib`. The first match wins.
+- `.rest` is added when the name has no extension.
+
+#### Namespaces
+
+With `namespace_imports` (the default), an import's requests are labeled `<file name>::<label>`, the file name without its directory or extension. Two imports with the same name are an error, give one an alias with `{ alias = "path" }`. An alias is always used, even with `namespace_imports = false`. Each alias object takes one key, so the imports keep their order.
 
 ### Schemas
 

@@ -38,16 +38,6 @@ func expandHome(p string) string {
 	return filepath.Join(home, p[1:])
 }
 
-// resolveImport finds an import relative to the file importing it, unless it
-// is absolute or starts with ~/
-func resolveImport(importer, imp string) string {
-	imp = expandHome(imp)
-	if filepath.IsAbs(imp) {
-		return imp
-	}
-	return filepath.Join(filepath.Dir(importer), imp)
-}
-
 /*** Functions ***/
 
 // makeFileReadFunc is read(path), each path read is passed to seen

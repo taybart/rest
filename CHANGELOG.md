@@ -18,8 +18,21 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
   requests and use WAL mode. Pure go (modernc.org/sqlite), so builds stay
   `CGO_ENABLED=0`; not available in the wasm build. See "SQLite" in
   doc/CLIENT.md.
+- **Global library.** Imports starting with `lib:` (`"lib:work/auth"`) are
+  looked up in `REST_LIB` (a `:` separated list) then
+  `~/.config/rest/lib` (or `$XDG_CONFIG_HOME/rest/lib`), `.rest` optional.
+  See "Global library" in doc/CLIENT.md.
+- **Import aliases.** `imports` entries can be `{ alias = "path" }`, the
+  alias is used as the namespace (`alias::label`), even with
+  `namespace_imports = false`.
 - **`rest --new <dir>`** makes a new static site: midnight pages, a layout, a
   `Meta` component, `dev.sh`, and a `Makefile` (`make dev`, `make build`).
+
+### Breaking changes
+
+- **Two imports with the same namespace are an error.** `./work/auth.rest`
+  and `./personal/auth.rest` used to both become `auth::`, alias one with
+  `{ name = "path" }`.
 
 ### Fixes
 

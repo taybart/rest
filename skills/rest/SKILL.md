@@ -87,14 +87,18 @@ A `.rest` file can contain `imports`, `config`, `locals`, `request`, `socket`, `
 
 ### `config`, `locals`, and `imports`
 ```hcl
-imports = ["./base.rest"]
+imports = [
+  "./base.rest",                # requests are base::label
+  "lib:work/auth",              # from the global lib: $REST_LIB dirs, then ~/.config/rest/lib (.rest optional)
+  { pauth = "lib:personal/auth" }, # alias -> pauth::label; one key per object
+]
 
 config {
   no_cookies             = false
   no_follow_redirect     = false
   user_agent             = "rest-client/2.0"
   insecure_no_verify_tls = false
-  namespace_imports      = true  # prefixes imported request labels with `filename::label`
+  namespace_imports      = true  # prefixes imported request labels with `filename::label`; two imports with the same file name error, alias one
   skip_imported          = false # set true when importing a shared library of base requests
   no_flags               = false # set true in executable `cli` scripts so custom flags can use any name
   default_content_type   = true  # automatically adds Content-Type = "application/json" for JSON bodies when no Content-Type header is set

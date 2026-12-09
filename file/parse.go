@@ -56,7 +56,8 @@ type CLI struct {
 type Root struct {
 	filename string
 
-	Imports *[]string `hcl:"imports"`
+	// Imports are paths or { alias = path }, see parseImports
+	Imports hcl.Expression `hcl:"imports,optional"`
 
 	// TODO: allow for read() in this context
 	CLI *CLI `hcl:"cli,block"`
@@ -88,16 +89,16 @@ type Root struct {
 	} `hcl:"socket,block"`
 }
 
-func (r *Root) Add(root *Root, config request.Config) {
+// Add merges an imported file, namespace prefixes its request labels
+// (namespace::label) unless it's empty
+func (r *Root) Add(root *Root, config request.Config, namespace string) {
 	r.Locals = append(r.Locals, root.Locals...)
 	r.Schemas = append(r.Schemas, root.Schemas...)
 	for _, req := range root.Requests {
 		if config.SkipImported {
 			req.shouldSkip = true
 		}
-		if config.NamespaceImports {
-			base := filepath.Base(root.filename)
-			namespace := strings.TrimSuffix(base, filepath.Ext(base))
+		if namespace != "" {
 			req.Label = fmt.Sprintf("%s::%s", namespace, req.Label)
 		}
 		r.Requests = append(r.Requests, req)
@@ -162,25 +163,38 @@ func newParser(filename string, src []byte, diagOut io.Writer) (*Parser, error) 
 		}
 	}
 
-	if p.Root.Imports != nil {
-		for n, i := range *p.Root.Imports {
-			importedRest := &Root{filename: i}
-			fp := resolveImport(filename, i)
-			// later imports override earlier ones, the file itself overrides all
-			p.fileRank[fp] = n + 1
-			p.fileRank[filename] = n + 2
-			if err := p.read(fp, importedRest); err != nil {
-				return p, err
-			}
-			// get settings from imported file
-			config := p.Config
-			if importedRest.Config != nil {
-				if err := p.decode(importedRest.Config.Body, &config); err != nil {
-					return p, errors.New("error decoding config block")
-				}
-			}
-			p.Root.Add(importedRest, config)
+	imports, err := parseImports(filename, p.Root.Imports)
+	if err != nil {
+		return p, err
+	}
+	// namespace -> the import that took it, two imports can't share one
+	namespaces := map[string]string{}
+	for n, spec := range imports {
+		fp := spec.path
+		importedRest := &Root{filename: fp}
+		// later imports override earlier ones, the file itself overrides all
+		p.fileRank[fp] = n + 1
+		p.fileRank[filename] = n + 2
+		if err := p.read(fp, importedRest); err != nil {
+			return p, err
 		}
+		// get settings from imported file
+		config := p.Config
+		if importedRest.Config != nil {
+			if err := p.decode(importedRest.Config.Body, &config); err != nil {
+				return p, errors.New("error decoding config block")
+			}
+		}
+		namespace := ""
+		if config.NamespaceImports || spec.aliased {
+			namespace = spec.namespace
+			if prev, ok := namespaces[namespace]; ok {
+				return p, fmt.Errorf(`imports %s and %s are both namespaced %q, alias one: { name = "path" }`,
+					prev, spec.raw, namespace)
+			}
+			namespaces[namespace] = spec.raw
+		}
+		p.Root.Add(importedRest, config, namespace)
 	}
 	if err := p.decodeLocals(); err != nil {
 		return p, err
