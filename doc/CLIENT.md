@@ -104,6 +104,26 @@ locals {
 }
 ```
 
+An import's own locals are also `imports.<namespace>.<name>` (the same namespace as its requests, `lib::label`, or its alias). That's the value the import defines, what the importing file sets in `locals` doesn't change it, so a library can hold constants next to the requests that use them:
+
+```hcl
+# base.rest
+config { skip_imported = true }
+locals {
+  prod_url    = "https://api.example.com"
+  staging_url = "https://staging.example.com"
+}
+request "health" {
+  url = "${locals.url}/health"
+}
+
+# main.rest
+imports = ["./base.rest"]
+locals {
+  url = imports.base.staging_url # base::health uses it
+}
+```
+
 Import paths are relative to the importing file. Absolute paths and `~/` (your home directory) also work. `read()` expands `~/` the same way.
 
 #### Global library
@@ -282,7 +302,7 @@ request "my request" {
 
 Hooks are defined in the `after` field. They are lua functions that are executed after the response is received. They can be used to do fancy lua stuff.
 
-Scripts (`after`, `cli` `fn`/`loop`, `server` `setup`/`fn`/`page`) can also be written in [Midnight](https://github.com/taybart/midnight) by using a `<<MN` or `<<MIDNIGHT` heredoc (or `<<-MN` / `<<-MIDNIGHT`), or by reading a `.mn` (or `.midnight`) file (`read("./hook.mn")`). Any other script is lua. Both run in the same runtime, so the globals below are the same. midnight's `match` statement (and markup, see [PAGES.md](PAGES.md)) work too:
+Scripts (`after`, `cli` `fn`/`loop`, `server` `setup`/`fn`/`page`) can also be written in [Midnight](https://github.com/taybart/midnight) by using a `<<MN` or `<<MIDNIGHT` heredoc (or `<<-MN` / `<<-MIDNIGHT`), or by reading a `.mn` (or `.midnight`) file (`read("./hook.mn")`). A script that's a local, like `after = [lib.expected, imports.base.grab]`, gets its language from the local's definition, so a library can hold hooks in either language. A list's parts are joined into one script, so they can't mix languages (that's an error). Any other script is lua (or `config { default_language }`). Both run in the same runtime, so the globals below are the same. midnight's `match` statement (and markup, see [PAGES.md](PAGES.md)) work too:
 
 ```midnight
 match rest.res.status {

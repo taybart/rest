@@ -43,6 +43,7 @@ func (p *Parser) decodeLocals() error {
 	// reset locals and remake context
 	p.Locals = map[string]cty.Value{}
 	p.Schemas = map[string]cty.Value{}
+	p.ImportLocals = map[string]map[string]cty.Value{}
 	p.makeContext()
 
 	var diags hcl.Diagnostics
@@ -62,6 +63,12 @@ func (p *Parser) decodeLocals() error {
 					continue
 				}
 				def := &varDef{ns: ns, name: name, attr: attr}
+				// an import's own locals are also imports.<namespace>.<name>,
+				// whatever overrides them in locals
+				if importNS, ok := p.importNames[attr.NameRange.Filename]; ok && ns == "locals" {
+					own := &varDef{ns: "imports." + importNS, name: name, attr: attr}
+					defs[own.key()] = own
+				}
 				prev, ok := defs[def.key()]
 				if !ok {
 					defs[def.key()] = def
@@ -86,6 +93,10 @@ func (p *Parser) decodeLocals() error {
 	}
 	collect("locals", bodies(p.Root.Locals))
 	collect("schemas", bodies(p.Root.Schemas))
+	p.localExprs = map[string]hcl.Expression{}
+	for k, def := range defs {
+		p.localExprs[k] = def.attr.Expr
+	}
 
 	if !diags.HasErrors() {
 		diags = append(diags, p.evalDefs(defs)...)
@@ -113,6 +124,8 @@ func (p *Parser) evalDefs(defs map[string]*varDef) hcl.Diagnostics {
 		done     = 2
 	)
 	state := map[string]int{}
+	// a definition is evaluated once, as locals.x and imports.<ns>.x
+	vals := map[*hcl.Attribute]cty.Value{}
 	var visit func(key string, path []string) hcl.Diagnostics
 	visit = func(key string, path []string) hcl.Diagnostics {
 		def := defs[key]
@@ -135,11 +148,21 @@ func (p *Parser) evalDefs(defs map[string]*varDef) hcl.Diagnostics {
 				}
 			}
 		}
-		val, diags := def.attr.Expr.Value(p.Ctx)
-		if diags.HasErrors() {
-			return diags
+		val, ok := vals[def.attr]
+		if !ok {
+			var diags hcl.Diagnostics
+			val, diags = def.attr.Expr.Value(p.Ctx)
+			if diags.HasErrors() {
+				return diags
+			}
+			vals[def.attr] = val
 		}
-		if def.ns == "schemas" {
+		if importNS, ok := strings.CutPrefix(def.ns, "imports."); ok {
+			if p.ImportLocals[importNS] == nil {
+				p.ImportLocals[importNS] = map[string]cty.Value{}
+			}
+			p.ImportLocals[importNS][def.name] = val
+		} else if def.ns == "schemas" {
 			// a schema carries its name so exports can keep it
 			b, err := ctyjson.SimpleJSONValue{Value: val}.MarshalJSON()
 			if err != nil {
@@ -164,7 +187,13 @@ func (p *Parser) evalDefs(defs map[string]*varDef) hcl.Diagnostics {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
+	used := p.importRefs()
 	for _, k := range keys {
+		// an import's own locals are only evaluated when they're referenced,
+		// one that's overridden may need a local only the importer would set
+		if strings.HasPrefix(k, "imports.") && !used[k] {
+			continue
+		}
 		if diags := visit(k, nil); diags.HasErrors() {
 			return diags
 		}
@@ -172,12 +201,22 @@ func (p *Parser) evalDefs(defs map[string]*varDef) hcl.Diagnostics {
 	return nil
 }
 
-// refs lists the definitions an expression reads: locals.x, schemas.x or
-// either with ["x"]
+// refs lists the definitions an expression reads: locals.x, schemas.x,
+// imports.ns.x, or any of them with ["x"]
 func refs(expr hcl.Expression) []string {
 	var out []string
 	for _, t := range expr.Variables() {
 		root := t.RootName()
+		if root == "imports" {
+			if len(t) >= 3 {
+				ns, ok1 := traverseName(t[1])
+				name, ok2 := traverseName(t[2])
+				if ok1 && ok2 {
+					out = append(out, "imports."+ns+"."+name)
+				}
+			}
+			continue
+		}
 		known := false
 		for _, ns := range namespaces {
 			known = known || root == ns
@@ -210,4 +249,40 @@ func (p *Parser) SchemaValues() map[string]any {
 		}
 	}
 	return out
+}
+
+// traverseName is the name in .x or ["x"]
+func traverseName(step hcl.Traverser) (string, bool) {
+	switch step := step.(type) {
+	case hcl.TraverseAttr:
+		return step.Name, true
+	case hcl.TraverseIndex:
+		if step.Key.Type() == cty.String && step.Key.IsKnown() && !step.Key.IsNull() {
+			return step.Key.AsString(), true
+		}
+	}
+	return "", false
+}
+
+// importRefs is every imports.<ns>.<name> read anywhere in the parsed files
+// (requests, servers, ...), locals referencing them are found by refs
+func (p *Parser) importRefs() map[string]bool {
+	used := map[string]bool{}
+	for _, f := range p.Files {
+		body, ok := f.Body.(*hclsyntax.Body)
+		if !ok {
+			continue
+		}
+		hclsyntax.VisitAll(body, func(n hclsyntax.Node) hcl.Diagnostics {
+			if expr, ok := n.(*hclsyntax.ScopeTraversalExpr); ok {
+				for _, ref := range refs(expr) {
+					if strings.HasPrefix(ref, "imports.") {
+						used[ref] = true
+					}
+				}
+			}
+			return nil
+		})
+	}
+	return used
 }

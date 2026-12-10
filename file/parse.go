@@ -10,7 +10,6 @@ import (
 	"maps"
 	"math/big"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -19,7 +18,6 @@ import (
 	"github.com/hashicorp/hcl/v2/ext/dynblock"
 	"github.com/hashicorp/hcl/v2/gohcl"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
-	restlua "github.com/taybart/rest/lua"
 	"github.com/taybart/rest/request"
 	"github.com/taybart/rest/server"
 	"github.com/zclconf/go-cty/cty"
@@ -111,6 +109,14 @@ type Parser struct {
 	Root    *Root
 	Locals  map[string]cty.Value
 	Schemas map[string]cty.Value
+	// ImportLocals are each import's own locals, imports.<namespace>.<name>,
+	// only the ones referenced are evaluated
+	ImportLocals map[string]map[string]cty.Value
+	// importNames is the namespace of each imported file, for imports.*
+	importNames map[string]string
+	// localExprs are the definitions of locals.x and imports.<ns>.x, so a
+	// script made of them gets its lang from where they're defined
+	localExprs map[string]hcl.Expression
 	// fileRank orders definitions of the same local across files, the higher
 	// rank wins: the main file, then later imports over earlier ones
 	fileRank   map[string]int
@@ -139,14 +145,15 @@ func newParser(filename string, src []byte, diagOut io.Writer) (*Parser, error) 
 		Root: &Root{
 			filename: filename,
 		},
-		Config:     request.DefaultConfig(),
-		sources:    &sources{},
-		Files:      map[string]*hcl.File{},
-		Locals:     map[string]cty.Value{},
-		Schemas:    map[string]cty.Value{},
-		fileRank:   map[string]int{},
-		Exports:    map[string]cty.Value{},
-		RawExports: map[string]any{},
+		Config:      request.DefaultConfig(),
+		sources:     &sources{},
+		Files:       map[string]*hcl.File{},
+		Locals:      map[string]cty.Value{},
+		Schemas:     map[string]cty.Value{},
+		importNames: map[string]string{},
+		fileRank:    map[string]int{},
+		Exports:     map[string]cty.Value{},
+		RawExports:  map[string]any{},
 	}
 
 	if src != nil {
@@ -169,6 +176,7 @@ func newParser(filename string, src []byte, diagOut io.Writer) (*Parser, error) 
 	}
 	// namespace -> the import that took it, two imports can't share one
 	namespaces := map[string]string{}
+	p.setImportNames(imports)
 	for n, spec := range imports {
 		fp := spec.path
 		importedRest := &Root{filename: fp}
@@ -271,8 +279,13 @@ func (p *Parser) CLI() (CLI, error) {
 		if attr, ok := body.Attributes["loop"]; ok {
 			loopExpr = attr.Expr
 		}
-		cli.FnLang = p.scriptLang(fnExpr)
-		cli.LoopLang = p.scriptLang(loopExpr)
+		var err error
+		if cli.FnLang, err = p.scriptLang(fnExpr); err != nil {
+			return *cli, err
+		}
+		if cli.LoopLang, err = p.scriptLang(loopExpr); err != nil {
+			return *cli, err
+		}
 	}
 	if cli.FlagsBody != nil {
 		cli.Flags = make(map[string]CLIFlag)
@@ -343,7 +356,10 @@ func (p *Parser) Server() (server.Config, error) {
 	}
 	if body, ok := p.Root.Server.Body.(*hclsyntax.Body); ok {
 		if attr, ok := body.Attributes["setup"]; ok {
-			serv.SetupLang = p.scriptLang(attr.Expr)
+			var err error
+			if serv.SetupLang, err = p.scriptLang(attr.Expr); err != nil {
+				return serv, err
+			}
 		}
 		// blocks decode in order, so the nth block is the nth middleware/handler
 		// (a dynamic block is as many blocks as its for_each makes, each w/ its
@@ -364,13 +380,17 @@ func (p *Parser) Server() (server.Config, error) {
 					expr = attr.Expr
 				}
 			}
+			lang, err := p.scriptLang(expr)
+			if err != nil {
+				return serv, err
+			}
 			for range count {
 				switch {
 				case typ == "middleware" && mws < len(serv.Middlewares):
-					serv.Middlewares[mws].Lang = p.scriptLang(expr)
+					serv.Middlewares[mws].Lang = lang
 					mws++
 				case typ == "handler" && handlers < len(serv.Handlers):
-					serv.Handlers[handlers].Lang = p.scriptLang(expr)
+					serv.Handlers[handlers].Lang = lang
 					handlers++
 				}
 			}
@@ -520,7 +540,11 @@ func (p *Parser) request(hreq *HCLRequest) (request.Request, error) {
 	if hreq.shouldSkip {
 		req.Skip = true
 	}
-	req.Lang = p.scriptLang(req.AfterHCL)
+	lang, err := p.scriptLang(req.AfterHCL)
+	if err != nil {
+		return req, err
+	}
+	req.Lang = lang
 
 	after, err := p.marshalAfter(req.AfterHCL)
 	if err != nil {
@@ -616,6 +640,7 @@ func (p *Parser) Requests() (map[string]request.Request, error) {
 func (p *Parser) updateLocalsContext() {
 	p.Ctx.Variables["locals"] = cty.ObjectVal(p.Locals)
 	p.Ctx.Variables["schemas"] = cty.ObjectVal(p.Schemas)
+	p.Ctx.Variables["imports"] = p.importsValue()
 }
 
 func valueToCty(v any) cty.Value {
@@ -684,6 +709,7 @@ func (p *Parser) makeContext() {
 		Variables: map[string]cty.Value{
 			"locals":  cty.ObjectVal(p.Locals),
 			"schemas": cty.ObjectVal(p.Schemas),
+			"imports": p.importsValue(),
 			"exports": cty.ObjectVal(p.Exports),
 			"lib":     makeLibObject(),
 			"is":      makeIsObject(),
@@ -855,63 +881,6 @@ func (p *Parser) dynamicCount(block *hclsyntax.Block) int {
 		return 0
 	}
 	return v.LengthInt()
-}
-
-// scriptLang picks the lang for a script from its heredoc marker (<<MN or
-// <<MIDNIGHT) or a read("./x.mn") extension, then config.default_language,
-// then lua.
-func (p *Parser) scriptLang(expr hcl.Expression) string {
-	if lang := p.heredocLang(expr); lang != "" {
-		return lang
-	}
-	if p.Config.DefaultLanguage != "" {
-		if lang := restlua.LangFromName(p.Config.DefaultLanguage); lang != "" {
-			return lang
-		}
-	}
-	return restlua.LangLua
-}
-
-// heredocLang gets the lang from a heredoc marker, or from the extension of a
-// read("./script.mn") (or .midnight) call, or "" if there isn't one.
-// For lists ([lib.dump, <<MIDNIGHT ...]) the first hinted element wins
-func (p *Parser) heredocLang(expr hcl.Expression) string {
-	if expr == nil {
-		return ""
-	}
-	if tuple, ok := expr.(*hclsyntax.TupleConsExpr); ok {
-		for _, e := range tuple.Exprs {
-			if lang := p.heredocLang(e); lang != "" {
-				return lang
-			}
-		}
-		return ""
-	}
-	if call, ok := expr.(*hclsyntax.FunctionCallExpr); ok {
-		if call.Name != "read" || len(call.Args) != 1 {
-			return ""
-		}
-		path, diags := call.Args[0].Value(p.Ctx)
-		if diags.HasErrors() || !path.IsKnown() || path.IsNull() || path.Type() != cty.String {
-			return ""
-		}
-		return restlua.LangFromName(strings.TrimPrefix(filepath.Ext(path.AsString()), "."))
-	}
-	rng := expr.Range()
-	f, ok := p.Files[rng.Filename]
-	if !ok || rng.Start.Byte >= len(f.Bytes) {
-		return ""
-	}
-	src, ok := bytes.CutPrefix(f.Bytes[rng.Start.Byte:], []byte("<<"))
-	if !ok {
-		return ""
-	}
-	src = bytes.TrimPrefix(src, []byte("-"))
-	end := bytes.IndexAny(src, "\r\n")
-	if end < 0 {
-		return ""
-	}
-	return restlua.LangFromName(string(src[:end]))
 }
 
 func (p *Parser) marshalAfter(afterHCL hcl.Expression) (string, error) {

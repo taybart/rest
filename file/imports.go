@@ -155,3 +155,38 @@ func resolveLib(name string) (string, error) {
 	return "", fmt.Errorf("import %s%s: not found in %s (set REST_LIB to add dirs)",
 		libPrefix, name, strings.Join(dirs, ", "))
 }
+
+// setImportNames gives each imported file its namespace for imports.*. Two
+// files can only share a namespace when neither is namespaced (that's checked
+// with the requests), then neither gets imports.<namespace>
+func (p *Parser) setImportNames(imports []importSpec) {
+	files := map[string]string{}
+	taken := map[string]bool{}
+	for _, spec := range imports {
+		if prev, ok := files[spec.namespace]; ok && prev != spec.path {
+			taken[spec.namespace] = true
+		}
+		files[spec.namespace] = spec.path
+	}
+	for ns, file := range files {
+		if !taken[ns] {
+			p.importNames[file] = ns
+		}
+	}
+}
+
+// importsValue is imports.<namespace>.<name>, every namespace is there even
+// before its locals are evaluated
+func (p *Parser) importsValue() cty.Value {
+	if len(p.importNames) == 0 {
+		return cty.EmptyObjectVal
+	}
+	out := map[string]cty.Value{}
+	for _, ns := range p.importNames {
+		out[ns] = cty.EmptyObjectVal
+		if vals := p.ImportLocals[ns]; len(vals) > 0 {
+			out[ns] = cty.ObjectVal(vals)
+		}
+	}
+	return cty.ObjectVal(out)
+}

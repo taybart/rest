@@ -25,6 +25,12 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
 - **Import aliases.** `imports` entries can be `{ alias = "path" }`, the
   alias is used as the namespace (`alias::label`), even with
   `namespace_imports = false`.
+- **`imports.<namespace>.<name>`** reads an import's own locals, the value it
+  defines whatever the importing file sets in `locals`, e.g.
+  `locals { url = imports.base.prod_url }`.
+- **Scripts from locals keep their language.** `after = [lib.expected,
+  imports.base.hook]` runs as midnight when `hook` is a `<<MN` heredoc,
+  wherever it's defined.
 - **`rest --new <dir>`** makes a new static site: midnight pages, a layout, a
   `Meta` component, `dev.sh`, and a `Makefile` (`make dev`, `make build`).
 
@@ -33,6 +39,8 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
 - **Two imports with the same namespace are an error.** `./work/auth.rest`
   and `./personal/auth.rest` used to both become `auth::`, alias one with
   `{ name = "path" }`.
+- **A script can't mix lua and midnight parts.** `after = [<<LUA ..., <<MN
+  ...]` used to run all of it as the first part's language.
 
 ### Fixes
 

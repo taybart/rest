@@ -92,6 +92,11 @@ imports = [
   "lib:work/auth",              # from the global lib: $REST_LIB dirs, then ~/.config/rest/lib (.rest optional)
   { pauth = "lib:personal/auth" }, # alias -> pauth::label; one key per object
 ]
+locals {
+  # an import's own locals, by namespace: the value it defines, not overridable.
+  # set a shared base request's locals.url from a constant the lib exports
+  url = imports.base.prod_url
+}
 
 config {
   no_cookies             = false
@@ -178,7 +183,7 @@ request "get profile" {
 
 When writing `after = <<LUA ... LUA`:
 - **Which language:** match whatever the file or project already uses (`<<LUA` vs `<<MN`, `.lua` vs `.mn`). If there's nothing to match, default to Lua.
-- **Midnight:** use `<<MN ... MN` or `<<MIDNIGHT ... MIDNIGHT` (or `<<-MN` / `<<-MIDNIGHT`) to write any script (`after`, `cli` `fn`/`loop`, `server` `setup`/`fn`/`page`) in [Midnight](https://github.com/taybart/midnight) instead, or `read("./x.mn")` (the `.mn` or `.midnight` extension makes it midnight). Any other heredoc marker or plain string is lua. `require('name')` also finds `./name.mn`. Same globals. In midnight, `"{x}"` interpolates; use `'...'` for literal braces. midnight has `match`: `match x { 1 | 2 => { ... } _ if cond => { ... } _ => { ... } }` (patterns compare w/ `==`, no fallthrough, `break`/`continue` apply to the enclosing loop).
+- **Midnight:** use `<<MN ... MN` or `<<MIDNIGHT ... MIDNIGHT` (or `<<-MN` / `<<-MIDNIGHT`) to write any script (`after`, `cli` `fn`/`loop`, `server` `setup`/`fn`/`page`) in [Midnight](https://github.com/taybart/midnight) instead, or `read("./x.mn")` (the `.mn` or `.midnight` extension makes it midnight). A script referencing a local (`after = [lib.expected, imports.base.hook]`) takes the local's marker; mixing lua and midnight parts in one script is an error. Any other heredoc marker or plain string is lua. `require('name')` also finds `./name.mn`. Same globals. In midnight, `"{x}"` interpolates; use `'...'` for literal braces. midnight has `match`: `match x { 1 | 2 => { ... } _ if cond => { ... } _ => { ... } }` (patterns compare w/ `==`, no fallthrough, `break`/`continue` apply to the enclosing loop).
 - **Globals:** `json` (`encode`/`decode`), `jwt` (`sign`/`encode`, `decode`, `verify`, `is_valid`), `form` (`encode`/`decode`), `inspect` (`inspect(v)`, `inspect.print(v)`), `colors`, `base64` (`encode(str [, opts])`, `decode(str)`), `url` (`escape`/`unescape` for query values, `path_escape`/`path_unescape` for path segments), `html` (`escape`/`unescape` entities), `uuid` (`newv4`, `is_uuid`, `is_uuidv4`), `ulid` (`new([ms])` / `ulid([ms])`, `is_ulid`, `timestamp`), `nanoid` (`new([size [, alphabet]])` / `nanoid(...)`, `is_nanoid(str [, size])`), `sqlite` (`sqlite.open(path)` → `db:exec(sql, ...)` (`{ changes, last_id }`), `db:query(sql, ...)` (list of rows), `db:row(sql, ...)` (first row or nil), `db:tx(fn)`; `?` args / one list, or `:name` with one table; opened once per path and shared across server requests, WAL; see `references/CLIENT.md#sqlite`), `tools` (`tools.expected()`), `copy(val)`, `fail(msg [, code])`.
 - **`fail(msg [, code])` vs `error(msg)`:** `fail` stops the script (after hook, `cli` `fn`, server script) with a clean error, no line of code / traceback; prefer it for expected failures. `code` is the exit code when it ends a `cli` (default 1). In a `cli` with `usage = "..."`, `fail.usage([msg])` prints `msg` then the usage and exits 2, and `cli.usage` is the string; `-h`/`--help` print the usage and flags without running `fn`.
 - **Request & Response (`rest.req`, `rest.res`):**

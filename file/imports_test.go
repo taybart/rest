@@ -152,3 +152,76 @@ config { namespace_imports = false }`,
 		}
 	}
 }
+
+func TestImportLocals(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"base.rest": `
+config { skip_imported = true }
+locals {
+  prod_url    = "https://prod"
+  staging_url = "https://staging"
+  user        = "base"
+  id          = nanoid()
+  # overridden by main, and needs a local nobody sets, so it's never evaluated
+  path        = "${locals.unset}/x"
+}
+request "health" {
+  url     = "${locals.url}/health"
+  headers = { id = locals.id }
+}`,
+		"envs.rest": `locals { prod_url = "https://other-prod" }`,
+		"main.rest": `
+imports = ["./base.rest", { e = "./envs.rest" }]
+locals {
+  url  = imports.base.prod_url
+  user = "main"
+  path = "/main"
+}
+request "who" {
+  url     = "${imports.e.prod_url}/${imports.base.user}"
+  headers = { user = locals.user, id = imports.base.id }
+}`,
+	})
+	r, err := rest.NewFile(filepath.Join(dir, "main.rest"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	health, err := r.Request("base::health")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if health.URL != "https://prod/health" {
+		t.Errorf("base requests should use the url set from imports.base: %s", health.URL)
+	}
+	who, err := r.Request("who")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// imports.base.user is base's own value, locals.user is main's override
+	if who.URL != "https://other-prod/base" || who.Headers["user"] != "main" {
+		t.Errorf("unexpected %s %v", who.URL, who.Headers)
+	}
+	if who.Headers["id"] != health.Headers["id"] {
+		t.Errorf("locals.id and imports.base.id should be one evaluation: %q %q",
+			who.Headers["id"], health.Headers["id"])
+	}
+}
+
+func TestImportLocalsErrors(t *testing.T) {
+	cases := map[string]string{
+		"undefined": `locals { url = imports.base.nope }`,
+		"cycle":     `locals { url = imports.base.loop }`,
+	}
+	for name, main := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := writeFiles(t, map[string]string{
+				"base.rest": `locals { loop = locals.url }`,
+				"main.rest": `imports = ["./base.rest"]
+` + main,
+			})
+			if _, err := rest.NewFile(filepath.Join(dir, "main.rest")); err == nil {
+				t.Fatal("expected an error")
+			}
+		})
+	}
+}
