@@ -131,6 +131,9 @@ Server:
 	Directory to serve
     --file, -f:
 	File to run
+    --proxy:
+	Proxy requests to this target, host:port (http assumed) or a full url
+	ex: '-s --tailscale -a :13001 --proxy localhost:13000'
     --cors:
 	Add cors headers
     --response, -r:

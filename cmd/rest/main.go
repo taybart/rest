@@ -28,7 +28,7 @@ func usage(u args.Usage) {
 	}
 	server := []string{
 		"addr", "serve", "dir", "spa", "file", "dev",
-		"cors", "response", "tls", "tailscale", "quiet", "new",
+		"proxy", "cors", "response", "tls", "tailscale", "quiet", "new",
 	}
 	client := []string{
 		"file", "block", "label",
@@ -49,7 +49,7 @@ func usage(u args.Usage) {
 var (
 	a = args.App{
 		Name:    "Rest",
-		Version: "v0.11.0",
+		Version: "v0.13.2",
 		Author:  "taybart",
 		About:   "all the rest",
 		Args: map[string]*args.Arg{
@@ -93,6 +93,9 @@ var (
 				Short:   "d",
 				Help:    "Directory to serve",
 				Default: "",
+			},
+			"proxy": {
+				Help: "Proxy requests to this target, host:port (http assumed) or a full url\n\tex: '-s --tailscale -a :13001 --proxy localhost:13000'",
 			},
 			"response": {
 				Short: "r",
@@ -185,6 +188,7 @@ var (
 		Serve     bool   `arg:"serve"`
 		Dir       string `arg:"dir"`
 		Response  string `arg:"response"`
+		Proxy     string `arg:"proxy"`
 		Cors      bool   `arg:"cors"`
 		TLS       string `arg:"tls"`
 		Tailscale bool   `arg:"tailscale"`
@@ -230,6 +234,7 @@ var serverFlags = map[string]string{
 	"tailscale": "tailscale",
 	"quiet":     "quiet",
 	"response":  "response",
+	"proxy":     "proxy",
 }
 
 // checkServerFlags errors for server flags given w/ -f, which would be
@@ -443,6 +448,13 @@ func run() error {
 		if err != nil {
 			return err
 		}
+		var proxy *server.Proxy
+		if c.Proxy != "" {
+			if c.Dir != "" || c.Response != "" {
+				return errors.New("--proxy can't be used w/ --dir or --response")
+			}
+			proxy = &server.Proxy{Target: c.Proxy}
+		}
 		addr := c.Addr
 		if c.Tailscale && !a.UserSet("addr") {
 			// the default is localhost, which tailnet peers can't reach
@@ -454,6 +466,7 @@ func run() error {
 			Quiet:     c.Quiet,
 			Cors:      c.Cors,
 			Response:  res,
+			Proxy:     proxy,
 			SPA:       c.SPA,
 			TLS:       c.TLS,
 			Tailscale: c.Tailscale,
