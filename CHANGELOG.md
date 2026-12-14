@@ -2,7 +2,7 @@
 
 Release notes from the [GitHub releases](https://github.com/taybart/rest/releases), newest first.
 
-## Unreleased
+## [v0.13.2](https://github.com/taybart/rest/releases/tag/v0.13.2) - 2026-12-14
 
 ### New
 
@@ -31,6 +31,9 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
 - **Scripts from locals keep their language.** `after = [lib.expected,
   imports.base.hook]` runs as midnight when `hook` is a `<<MN` heredoc,
   wherever it's defined.
+- **`--proxy <target>`** proxies a `-s` server to `host:port` (http
+  assumed) or a full url, e.g. `rest -s --tailscale -a :13001 --proxy
+  localhost:13000`. Can't be used with `--dir` or `--response`.
 - **`rest --new <dir>`** makes a new static site: midnight pages, a layout, a
   `Meta` component, `dev.sh`, and a `Makefile` (`make dev`, `make build`).
 
