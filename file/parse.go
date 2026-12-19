@@ -119,7 +119,8 @@ type Parser struct {
 	localExprs map[string]hcl.Expression
 	// fileRank orders definitions of the same local across files, the higher
 	// rank wins: the main file, then later imports over earlier ones
-	fileRank   map[string]int
+	fileRank map[string]int
+	// Exports are the values of `ctx` in hcl, RawExports the same as go values
 	Exports    map[string]cty.Value
 	RawExports map[string]any
 	Config     request.Config
@@ -686,13 +687,15 @@ func (p *Parser) AddExportsCtx(exports map[string]any) {
 		p.RawExports[k] = v
 		p.Exports[k] = valueToCty(v)
 	}
-	p.Ctx.Variables["exports"] = cty.ObjectVal(p.Exports)
-	p.Ctx.Functions["try_exports"] = makeTryExportsFunc(p.Exports)
-	p.Ctx.Functions["exports::try"] = p.Ctx.Functions["try_exports"]
+	p.Ctx.Variables["ctx"] = cty.ObjectVal(p.Exports)
+	p.Ctx.Variables["exports"] = p.Ctx.Variables["ctx"]
+	p.Ctx.Functions["ctx::try"] = makeTryCtxFunc(p.Exports)
+	p.Ctx.Functions["exports::try"] = p.Ctx.Functions["ctx::try"]
+	p.Ctx.Functions["try_exports"] = p.Ctx.Functions["ctx::try"]
 }
 
-// WithExports returns a copy of the parser whose context has the parser's
-// exports and `exports` (which win). The copy has its own exports, so
+// WithExports returns a copy of the parser whose ctx has the parser's
+// values and `exports` (which win). The copy has its own ctx, so
 // requests decoded with it (ex. by concurrent server handlers) don't affect
 // the parser or each other.
 func (p *Parser) WithExports(exports map[string]any) *Parser {
@@ -716,7 +719,8 @@ func (p *Parser) makeContext() {
 			"locals":  cty.ObjectVal(p.Locals),
 			"schemas": cty.ObjectVal(p.Schemas),
 			"imports": p.importsValue(),
-			"exports": cty.ObjectVal(p.Exports),
+			"ctx":     cty.ObjectVal(p.Exports),
+			"exports": cty.ObjectVal(p.Exports), // the old name of ctx
 			"lib":     makeLibObject(),
 			"is":      makeIsObject(),
 		},
@@ -751,8 +755,9 @@ func (p *Parser) makeContext() {
 			"raw":              makeRawFunc(),
 			"read":             makeFileReadFunc(p.sources.add),
 			"tmpl":             makeGoTemplateFunc(),
-			"try_exports":      makeTryExportsFunc(p.Exports), // deprecated: exports::try
-			"exports::try":     makeTryExportsFunc(p.Exports),
+			"ctx::try":         makeTryCtxFunc(p.Exports),
+			"exports::try":     makeTryCtxFunc(p.Exports), // deprecated: ctx::try
+			"try_exports":      makeTryCtxFunc(p.Exports), // deprecated: ctx::try
 			"trim":             makeTrimFunc(),
 			"ulid":             makeULIDFunc(),
 			"uuid":             makeUUIDFunc(),

@@ -9,15 +9,16 @@ import (
 )
 
 // Requester runs one of the file's request blocks (with its expect and after
-// hook): target is its label (string) or block index (int), and exports are
-// what the block's hcl sees as `exports`.
-type Requester func(target any, exports map[string]any) (*RequestResult, error)
+// hook): target is its label (string) or block index (int), and ctx is what the
+// block's hcl sees as `ctx`.
+type Requester func(target any, ctx map[string]any) (*RequestResult, error)
 
 // RequestResult is a request block's response, and what its after hook
-// exported and returned.
+// set in ctx and returned.
 type RequestResult struct {
-	Res     *http.Response
-	Body    []byte
+	Res  *http.Response
+	Body []byte
+	// Exports is the ctx after the block ran
 	Exports map[string]any
 	// what the after hook returned, nil if it didn't return anything
 	Returns []any
@@ -26,10 +27,10 @@ type RequestResult struct {
 	SharedJSON func() (lua.LValue, error)
 }
 
-// SetRequester sets `rest.request(label | index [, exports])` on restTbl.
+// SetRequester sets `rest.request(label | index [, ctx])` on restTbl.
 //
-// The exports are set in rest.exports, and the request block is evaluated with
-// rest.exports. The after hook's exports are merged back into rest.exports.
+// The values in ctx are set in rest.ctx, and the request block is evaluated with
+// rest.ctx. What its after hook changed is set in rest.ctx too.
 // It returns what the after hook returned, if it returned anything, or else
 // the response (like rest.res in after hooks). Or nil and an error (a network
 // error, a failed expect, or fail() in the after hook).
@@ -48,21 +49,28 @@ func SetRequester(l *lua.LState, restTbl *lua.LTable, run Requester) {
 			l.RaiseError("rest.request: no request blocks (rest.request runs request blocks of the .rest file)")
 		}
 
-		exports := Exports(l)
+		ctx, err := Ctx(l)
+		if err != nil {
+			l.RaiseError("rest.request: %s", err.Error())
+		}
 		if set, ok := l.Get(2).(*lua.LTable); ok {
-			set.ForEach(func(k, v lua.LValue) { exports.RawSet(k, v) })
+			set.ForEach(func(k, v lua.LValue) { ctx.RawSet(k, v) })
 		} else if l.Get(2) != lua.LNil {
-			l.ArgError(2, "expected a table of exports")
+			l.ArgError(2, "expected a table of ctx values")
 		}
 
-		result, err := run(target, luaconv.TableToMap(exports))
+		values, err := CtxValues(l)
+		if err != nil {
+			l.RaiseError("rest.request: %s", err.Error())
+		}
+		result, err := run(target, values)
 		if err != nil {
 			l.Push(lua.LNil)
 			l.Push(lua.LString(fmt.Sprintf("rest.request(%v): %v", target, err)))
 			return 2
 		}
-		if len(result.Exports) > 0 {
-			luaconv.MapToTable(l, result.Exports).ForEach(func(k, v lua.LValue) { exports.RawSet(k, v) })
+		if err := MergeCtx(l, values, result.Exports); err != nil {
+			l.RaiseError("rest.request: %s", err.Error())
 		}
 		if result.Returns != nil {
 			for _, v := range result.Returns {
@@ -84,21 +92,6 @@ func SetRequester(l *lua.LState, restTbl *lua.LTable, run Requester) {
 		l.Push(res)
 		return 1
 	}))
-}
-
-// Exports returns rest.exports, creating it if needed.
-func Exports(l *lua.LState) *lua.LTable {
-	restTbl, ok := l.GetGlobal("rest").(*lua.LTable)
-	if !ok {
-		restTbl = l.NewTable()
-		l.SetGlobal("rest", restTbl)
-	}
-	exports, ok := l.GetField(restTbl, "exports").(*lua.LTable)
-	if !ok {
-		exports = l.NewTable()
-		l.SetField(restTbl, "exports", exports)
-	}
-	return exports
 }
 
 // NewResponseTable makes a response table, like rest.res in after hooks:

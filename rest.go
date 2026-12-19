@@ -92,7 +92,7 @@ func (rest *Rest) Request(label string) (request.Request, error) {
 }
 
 // Requester runs the file's request blocks with c, for rest.request in lua (see
-// restlua.Requester). Each request is evaluated with its own exports, so it's
+// restlua.Requester). Each request is evaluated with its own ctx, so it's
 // safe to use concurrently. Unlike running a file, skipped requests (ex.
 // imported ones) can be run.
 func (rest *Rest) Requester(c *client.Client) restlua.Requester {

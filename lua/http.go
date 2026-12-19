@@ -302,8 +302,7 @@ func SetResponseMetatable(l *lua.LState, resTbl *lua.LTable, res *http.Response)
 // is read (and replaced with a reader of what was read).
 //
 // An existing `rest` table is kept (only req, path, and ctx are replaced), so
-// in a state that's kept between requests, what's on it (ex. rest.exports)
-// is too.
+// in a state that's kept between requests, what else is on it is too.
 func SetRestGlobal(l *lua.LState, req *http.Request) error {
 	var body []byte
 	if req.Body != nil {
@@ -332,6 +331,6 @@ func SetRestGlobal(l *lua.LState, req *http.Request) error {
 	}
 	l.SetField(rest, "path", lua.LString(req.URL.Path))
 	l.SetField(rest, "req", reqTbl)
-	l.SetField(rest, "ctx", l.NewTable())
+	SetCtx(l, rest, l.NewTable())
 	return nil
 }

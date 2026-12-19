@@ -74,11 +74,11 @@ const requests = `
 locals { url = "%s" }
 request "login" {
   url = "${locals.url}/login"
-  after = "rest.exports.token = json.decode(rest.res.body).token"
+  after = "rest.ctx.token = json.decode(rest.res.body).token"
 }
 request "me" {
   url = "${locals.url}/me"
-  bearer_token = exports::try("token", "none")
+  bearer_token = ctx::try("token", "none")
   expect = 200
 }
 request "costly" {
@@ -251,9 +251,9 @@ func TestTestSeedsExports(t *testing.T) {
 locals { url = "%s" }
 request "send" {
   method = "POST"
-  url    = "${locals.url}/${exports.id}"
-  body   = exports::try("payload", "{}")
-  after  = "if rest.exports.payload.args.who ~= 'Frank' then fail('not seeded') end"
+  url    = "${locals.url}/${ctx.id}"
+  body   = ctx::try("payload", "{}")
+  after  = "if rest.ctx.payload.args.who ~= 'Frank' then fail('not seeded') end"
 }
 test "seeded" {
   exports = {

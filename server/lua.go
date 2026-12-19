@@ -116,14 +116,16 @@ func (s *Server) RunLuaSetup() error {
 	s.kvCacheLoader(l)
 	rest := l.NewTable()
 	l.SetGlobal("rest", rest)
+	restlua.SetCtx(l, rest, l.NewTable())
 	restlua.SetRequester(l, rest, s.Config.Requester)
 	s.setWS(l, rest)
 	if err := execute(l, s.Config.Setup, s.Config.SetupLang); err != nil {
 		return err
 	}
-	// setup's exports are where every request's (and state's) exports start
-	s.setupExports = luaconv.TableToMap(restlua.Exports(l))
-	return nil
+	// what setup left in rest.ctx is where every request's ctx starts
+	var err error
+	s.setupCtx, err = restlua.CtxValues(l)
+	return err
 }
 
 // mapLuaResult maps what a handler / middleware returned to a response: a
@@ -144,7 +146,6 @@ func (s *Server) findMiddleware(name string) (*Middleware, bool) {
 
 // setupRequest sets the globals scripts get for a request (rest, kv)
 func (s *Server) setupRequest(l *lua.LState, req *http.Request, stateID string) error {
-	// (a kept state keeps its rest table, and so its exports)
 	if err := restlua.SetRestGlobal(l, req); err != nil {
 		return err
 	}
@@ -155,9 +156,9 @@ func (s *Server) setupRequest(l *lua.LState, req *http.Request, stateID string) 
 	if err := s.luaHelpers(l); err != nil {
 		return err
 	}
-	if _, ok := l.GetField(rest, "exports").(*lua.LTable); !ok {
-		l.SetField(rest, "exports", luaconv.MapToTable(l, s.setupExports))
-	}
+	// (a new one per request, even in a kept state: nothing in it, ex. the user
+	// auth middleware found, can be left over from the last request)
+	restlua.SetCtx(l, rest, luaconv.MapToTable(l, s.setupCtx))
 	restlua.SetRequester(l, rest, s.Config.Requester)
 	s.setWS(l, rest)
 	return nil

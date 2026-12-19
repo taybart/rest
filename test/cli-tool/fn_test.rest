@@ -14,14 +14,14 @@ cli {
   fn = <<LUA
     if cli.loud then -- loud is a boolean defined below
        print(("Hello %s from the cli!"):format(cli.name or "world")) -- name is a flag defined below
-       rest.exports.test = "hello"
+       rest.ctx.test = "hello"
        rest.label('test')
     end
   LUA
 }
 
 request "test" {
-  url = "http://localhost:18080/${exports.test}"
+  url = "http://localhost:18080/${ctx.test}"
 }
 
 server {

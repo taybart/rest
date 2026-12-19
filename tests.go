@@ -15,7 +15,7 @@ func (rest *Rest) RunTests(name string) error {
 }
 
 // RunTestsTo runs the file's test blocks in order, or just the one named
-// name. Each test gets fresh exports and cookies, its steps share them. A test
+// name. Each test gets a fresh ctx and cookies, its steps share them. A test
 // stops at its first failing step, then runs its cleanup. Returns an error if
 // any test failed.
 func (rest *Rest) RunTestsTo(w io.Writer, name string) error {
@@ -63,7 +63,7 @@ func (rest *Rest) RunTestsTo(w io.Writer, name string) error {
 // run at all (ex. the client couldn't be made)
 func (rest *Rest) runTest(w io.Writer, ht *file.HCLTest) (bool, error) {
 	fmt.Fprintf(w, "=== %s\n", ht.Label)
-	// a copy so exports stay in this test
+	// a copy so its ctx stays in this test
 	parser := rest.Parser.WithExports(nil)
 	t, err := parser.Test(ht)
 	if err != nil {

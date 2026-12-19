@@ -99,7 +99,7 @@ return (props) -> <html>
 ## Fetching data (`rest.request`)
 
 Pages get data by running the file's `request` blocks (including imported
-ones) with `rest.request(label [, exports])` (or a block index), so the requests
+ones) with `rest.request(label [, ctx])` (or a block index), so the requests
 an app makes are defined, run, tested, and exported like any others (see
 [CLIENT.md](CLIENT.md#running-requests-from-lua-restrequest) for what it does
 and returns). A block's `after` hook can post process its response: what it
@@ -108,7 +108,7 @@ returns is what `rest.request` returns.
 ```hcl
 # hn.rest: runs on its own too (rest -f hn.rest -l item)
 request "item" {
-  url    = "https://api.hackerwebapp.com/item/${exports::try("id", 8863)}"
+  url    = "https://api.hackerwebapp.com/item/${ctx::try("id", 8863)}"
   expect = 200
   after  = [lib.expected, <<-MIDNIGHT
     local item = rest.res:json()
@@ -141,11 +141,13 @@ server {
   so fetch in the page script (once per page load) or in actions (to refresh),
   and pass what was fetched to components as props. If a component has to
   fetch, keep it in its `state`: `if !s.item { s.item = rest.request(...) }`.
-- **Exports**: `rest.exports` is what request blocks see as `exports`. Each
-  request has its own (so requests running at the same time don't see each
-  other's), starting from what `setup` exported (ex. a token it got at
-  startup, see [SERVER.md](SERVER.md#seeding-state-kv-and-setup)). A page's
-  (or `stateful` handler's) exports are kept in its state, between actions.
+- **`ctx`**: `rest.ctx` is what request blocks see as `ctx`. Each request has
+  its own (so requests running at the same time don't see each other's),
+  starting from what `setup` set (ex. a token it got at startup, see
+  [SERVER.md](SERVER.md#seeding-state-kv-and-setup)). Each action is a new
+  request too, so for something from the page load (ex. a token), keep it in a
+  local and pass it: `rest.request('items', { token = token })`. Or set it in
+  middleware, which runs for actions too.
 - **Cookies**: the server doesn't keep cookies from responses (they'd be
   shared between its users).
 - **Caching**: `cache = "5m"` on a request block keeps its responses (by

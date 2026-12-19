@@ -23,10 +23,10 @@ cli {
     		goto continue
     	end
     	table.insert(conversation, { role = 'user', content = input })
-    	rest.exports.conversation = json.encode(conversation)
+    	rest.ctx.conversation = json.encode(conversation)
     	rest.label('completions')
-    	table.insert(conversation, { role = 'assistant', content = rest.exports.response })
-    	print(rest.exports.response)
+    	table.insert(conversation, { role = 'assistant', content = rest.ctx.response })
+    	print(rest.ctx.response)
     	-- check we are exporting correctly
     	-- rest.label('test')
     	::continue::
@@ -41,25 +41,25 @@ request "completions" {
   body = {
     # model: "permissive",
     model: "gemma3:12b",
-    messages: json::dec(exports::try("conversation", env("conversation")))
+    messages: json::dec(ctx::try("conversation", env("conversation")))
   }
   after = <<LUA
   if rest.res.status ~= 200 then error(rest.res.body) end
   local body = json.decode(rest.res.body)
   -- inspect.print(rest.req.body)
   local response = body.choices[1].message.content
-  rest.exports.response = response
+  rest.ctx.response = response
   -- check we are exporting correctly
-  if rest.exports.test then
-  	rest.exports.test = rest.exports.test .. 'doesthiswork'
+  if rest.ctx.test then
+  	rest.ctx.test = rest.ctx.test .. 'doesthiswork'
   else
-  	rest.exports.test = 'doesthiswork'
+  	rest.ctx.test = 'doesthiswork'
   end
   LUA
 }
 
 request "test" {
-  url = "http://localhost:18080/${exports.test}"
+  url = "http://localhost:18080/${ctx.test}"
 }
 
 server {

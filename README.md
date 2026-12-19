@@ -91,8 +91,8 @@ cli {
         if not cli.name then
             error("name is required")
         end
-        -- export the name to use in the request
-        rest.exports.name = cli.name
+        -- set the name to use in the request
+        rest.ctx.name = cli.name
         -- run the request
         rest.label('say hello')
     LUA
@@ -101,8 +101,8 @@ cli {
 # basic GET request
 request "hello rest" {
   url = "${locals.url}/get"
-    # try to use rest.exports.name or default to "world"
-  query = { name = exports::try("name", "world") }
+    # try to use rest.ctx.name or default to "world"
+  query = { name = ctx::try("name", "world") }
 }
 ```
 

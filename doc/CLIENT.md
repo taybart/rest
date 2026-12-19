@@ -264,7 +264,7 @@ There are a few functions that can be used in a rest file:
 - `btmpl("{\"string\": \"{{named}}\"}", {named = "world"})` - execute a basic template replacing named or indexed values if second argument is an array
 - `tmpl("{{{if .named}}\"string\": \"{{.named}}\"{{end}}}", {named = "world"})` - execute a go template with a map. Values can be anything (strings, numbers, lists, objects: `{{.page.title}}`), and `{{lua .page}}` writes a value as a lua (and midnight) literal, like `lua::enc`
 - `lua::enc({title = "x", tags = ["a", "b"]})` - turn an HCL value into a lua (and midnight) literal, `{ tags = { 'a', 'b' }, title = 'x' }`: single quoted strings, sorted keys, `nil` for null
-- `exports::try("key", "default")` - an export, or `"default"` if it isn't set (`exports.key` is an error then). `try_exports` is the old (deprecated) name
+- `ctx::try("key", "default")` - a value from [`ctx`](#ctx), or `"default"` if it isn't set (`ctx.key` is an error then). `exports::try` and `try_exports` are old (deprecated) names
 - `raw("CONNECT token")` - mark a [socket](#sockets) playbook entry to be sent as a raw text frame instead of being JSON encoded
 - `is.<type>` / `is("...")` - expectation matchers for `expect { body = ... }` and `expect { headers = ... }`:
   - `is.uuid`, `is.uuidv4`, `is.ulid`, `is.nanoid`, `is.jwt`, `is.email`, `is.url`
@@ -337,7 +337,7 @@ For common tasks, you don't need to write a `<<LUA` block. You can use the built
 - `lib::inspect_res("id", "name")` / `lib::inspect_res(["id", "name"])` / `lib::inspect_res({ user_id = "user.id" })` - after hook helper that decodes the JSON response body and prints selected fields (supports dot-paths)
 - `lib::inspect_req("id", "name")` - after hook helper that decodes the JSON request body and prints selected fields
 - `lib::inspect_jwt()` / `lib::inspect_jwt("auth.token", "sub", "role")` - after hook helper that decodes and pretty-prints a JWT from the response or request bearer token
-- `lib::export_res("id", "name")` / `lib::export_res({ token = "auth.token" })` - after hook helper that exports fields from the JSON response body into `rest.exports`
+- `lib::export_res("id", "name")` / `lib::export_res({ token = "auth.token" })` - after hook helper that sets fields from the JSON response body in `rest.ctx`
 - `lib::copy_res("token")` - after hook helper that copies a field from the JSON response body (or the whole body if no key is passed) to the clipboard
 
 ```hcl
@@ -473,43 +473,50 @@ end)
 - SQL errors raise lua errors (`sqlite: ...`), so use `pcall` to handle them.
 - Call methods with a colon (`db:exec`, not `db.exec`).
 
-### exports
+### ctx
 
-You can grab values from responses and put them in the `exports` table. This is available in requests below when the value is set.
-It can be used in the HCL of rest files or in `after` hooks (`rest.exports` in lua land). One use case is to authenticate in the first request block and use the returned auth token in the next request block.
+`ctx` is for passing values between requests: scripts set them in `rest.ctx`, and the requests after that can use them, in HCL as `ctx.<key>` or in their own scripts. One use case is to authenticate in the first request block and use the returned auth token in the next request block.
 
 ```hcl
 request "auth" {
     // ...
     after = <<LUA
-        rest.exports.auth = json.decode(rest.res.body).token
+        rest.ctx.auth = json.decode(rest.res.body).token
     LUA
 }
 request "get status" {
     // ...
-    bearer_token = exports.auth
+    bearer_token = ctx.auth
     after = <<LUA
-        rest.exports.one_status = json.decode(rest.res.body).status
+        rest.ctx.one_status = json.decode(rest.res.body).status
     LUA
 }
 request "forward status" {
     // ...
-    body = { "status": rest.exports.one_status }
+    body = { "status": ctx.one_status }
 }
 ```
+
+`ctx.<key>` is an error if it isn't set, before the request is sent, which is what you want for something like a token. Use `ctx::try("key", default)` only when the request makes sense without the value.
+
+It lasts as long as what's being run: the whole file, one test, or a `cli` session. On a server, it's one request (see [SERVER.md](SERVER.md#middleware)).
+
+Only data gets to other requests: strings, numbers, booleans, and tables (a function in `rest.ctx` stays in the script that set it).
+
+`exports` is the old name of `ctx`, and still works: `rest.exports` is the same table as `rest.ctx`, and `exports.<key>` the same value as `ctx.<key>`.
 
 An example of using more complicated hooks can be found [here](https://github.com/taybart/search)
 
 ### Running requests from lua (`rest.request`)
 
-`rest.request(label [, exports])` (or a block index, `rest.request(0)`) runs a request block from lua: in a `cli` block, and in a server's handlers, pages, middleware, and `setup` (see [SERVER.md](SERVER.md#requests-restrequest)). The exports are set in `rest.exports` first, so the block can use them, and it runs like `rest -l` does (`expect`, then the `after` hook, whose exports end up in `rest.exports`). It returns the response (like `rest.res`, with `status`, `headers`, `body`, `cookies`, and `:json()`), or `nil` and an error for a network error, a failed `expect`, or `fail()` in the after hook. If the after hook `return`s something, that's returned instead, so a block can post process its response in one place, for everything that uses it (values are copied out of the hook as data: strings, numbers, booleans, and tables; hooks without a `return`, like `lib.*`, return the response). Note that a block with an after hook only checks its `expect` if the hook does (`lib.expected`), like when it's run with `-l`. Blocks with `skip = true` (and skipped imports) can be run this way, so a file can be a library of requests.
+`rest.request(label [, ctx])` (or a block index, `rest.request(0)`) runs a request block from lua: in a `cli` block, and in a server's handlers, pages, middleware, and `setup` (see [SERVER.md](SERVER.md#requests-restrequest)). The values passed in `ctx` are set in `rest.ctx` first, so the block can use them, and it runs like `rest -l` does (`expect`, then the `after` hook, and what the hook sets in `rest.ctx` is set in the caller's too, replacing a value with the same name). It returns the response (like `rest.res`, with `status`, `headers`, `body`, `cookies`, and `:json()`), or `nil` and an error for a network error, a failed `expect`, or `fail()` in the after hook. If the after hook `return`s something, that's returned instead, so a block can post process its response in one place, for everything that uses it (values are copied out of the hook as data: strings, numbers, booleans, and tables; hooks without a `return`, like `lib.*`, return the response). Note that a block with an after hook only checks its `expect` if the hook does (`lib.expected`), like when it's run with `-l`. Blocks with `skip = true` (and skipped imports) can be run this way, so a file can be a library of requests.
 
 A block with `cache = "5m"` (any duration) keeps its successful (2xx) responses for that long, when it's run with `rest.request` (running a file, or `-l`, always sends requests). Responses are keyed by everything that's sent (method, url, query, headers, cookies, and body), so `rest.request('item', { id = 1 })` and `{ id = 2 }` are cached separately, and concurrent requests for the same missing response share one request. `expect` and the `after` hook still run every time, on the cached response. A server shares its cache between requests, and keeps up to 1000 responses. A cached response's `:json()` is decoded once and shared by everything that uses it (ex. every page of a server), so it's read-only: changing it is an error (`attempt to modify a read-only table`), copy what you need to change.
 
 ```hcl
 request "item" {
   # runs on its own too (rest -f hn.rest -l item), with id 8863
-  url    = "https://api.hackerwebapp.com/item/${exports::try("id", 8863)}"
+  url    = "https://api.hackerwebapp.com/item/${ctx::try("id", 8863)}"
   expect = 200
   after  = [lib.expected, <<-MIDNIGHT
     local item = rest.res:json()
@@ -559,13 +566,13 @@ $ rest -f shop.rest -T
 FAIL checkout (2/4)
 ```
 
-- Each test starts with empty exports and its own cookies. Steps in a test share them, so a test that needs a login lists the login step itself.
-- `exports = { ... }` seeds a test's exports before its first step, so one set of requests can run with different inputs. Values can be any HCL value (`locals`, `env()` and functions work), and steps can overwrite them.
+- Each test starts with an empty `ctx` and its own cookies. Steps in a test share them, so a test that needs a login lists the login step itself.
+- `ctx = { ... }` seeds a test's `ctx` before its first step, so one set of requests can run with different inputs. Values can be any HCL value (`locals`, `env()` and functions work), and steps can overwrite them.
 
   ```hcl
   test "revive Frank" {
-    exports = { payload = { method = "admin", args = { op = "revive", who = "Frank" } } }
-    order   = ["login", "bots", "rpc"] # rpc has body = exports.payload
+    ctx   = { payload = { method = "admin", args = { op = "revive", who = "Frank" } } }
+    order   = ["login", "bots", "rpc"] # rpc has body = ctx.payload
   }
   ```
 - A step fails on a request error, an `expect` mismatch, or `fail()` in its `after` hook. In a test, `expect` is checked even when the request has an `after` hook (the hook still runs, so its output shows). The test stops at the first failing step, runs `cleanup`, and the next test runs. `rest` exits non-zero if any test failed.
@@ -844,7 +851,7 @@ flags = {
 
 - The default is evaluated like the rest of the file, so `env()` and interpolation (e.g. `"${locals.dir}"`) work.
 - A defaulted flag is **always** present on the Lua `cli` table. Without a default, an unset flag is `nil`, so `if cli.dir then` distinguishes "user passed it" from "fell back" — a defaulted flag can't tell you that.
-- Defaults are Lua-side only: they don't reach the HCL context. To use a flag value in a request with an HCL-side fallback, export it (`rest.exports`) and read it with `exports::try` — see [Exports](#exports).
+- Defaults are Lua-side only: they don't reach the HCL context. To use a flag value in a request with an HCL-side fallback, set it in `rest.ctx` and read it with `ctx::try` — see [ctx](#ctx).
 - Bool flags ignore `default` and are exposed as real Lua booleans: `--loud` → `true`, `--loud=false` → `false`, not passed → `nil`.
 
 ### CLI Loop
@@ -909,10 +916,10 @@ cli {
       goto continue
     end
     table.insert(conversation, { role = 'user', content = input })
-    rest.exports.conversation = json.encode(conversation)
+    rest.ctx.conversation = json.encode(conversation)
     rest.label('completions')
-    table.insert(conversation, { role = 'assistant', content = rest.exports.response })
-    print(rest.exports.response)
+    table.insert(conversation, { role = 'assistant', content = rest.ctx.response })
+    print(rest.ctx.response)
   LUA
 }
 
@@ -922,7 +929,7 @@ request "completions" {
   headers = { "Content-Type" = "application/json" }
   body = {
     model = "gpt-4"
-    messages: json::dec(exports::try("conversation", env("conversation")))
+    messages: json::dec(ctx::try("conversation", env("conversation")))
   }
 }
 ```

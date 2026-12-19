@@ -349,13 +349,13 @@ func TestRunCLIMidnight(t *testing.T) {
   url = "` + ts.URL + `"
   after = <<MIDNIGHT
     local body = json.decode(rest.res.body)
-    rest.exports.user = "{body.name}:{rest.res.status}"
+    rest.ctx.user = "{body.name}:{rest.res.status}"
   MIDNIGHT
 }
 
 cli {
   fn = <<MIDNIGHT
-    history = { rest.exports.user || "missing" }
+    history = { rest.ctx.user || "missing" }
     rest.loop()
     local f = io.open("` + outFile + `", "w")
     f:write(table.concat(history, ","))
@@ -367,7 +367,7 @@ cli {
       "skip" | "ignore" => { continue }
       "user" => {
         rest.label("user")
-        input = rest.exports.user
+        input = rest.ctx.user
       }
     }
     table.insert(history, input)

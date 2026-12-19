@@ -921,7 +921,7 @@ request "a" {
   url = "http://localhost/${try_exports("id", 1)}"
 }
 request "b" {
-  url = "http://localhost/${exports::try("id", 1)}"
+  url = "http://localhost/${ctx::try("id", 1)}"
 }
 `
 	var out bytes.Buffer

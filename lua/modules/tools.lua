@@ -86,12 +86,12 @@ function M.export_res(...)
   local keys = normalize_keys(...)
   if #keys > 0 then
     for _, k in ipairs(keys) do
-      rest.exports[k] = get_path(body, k)
+      rest.ctx[k] = get_path(body, k)
     end
     return
   end
   for alias, path in pairs(keys) do
-    rest.exports[alias] = get_path(body, path)
+    rest.ctx[alias] = get_path(body, path)
   end
 end
 

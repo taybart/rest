@@ -10,7 +10,6 @@ import (
 	"time"
 
 	lua "github.com/taybart/midnight"
-	"github.com/taybart/midnight/luaconv"
 	"github.com/taybart/rest"
 	"github.com/taybart/rest/client"
 	"github.com/taybart/rest/file"
@@ -20,19 +19,15 @@ import (
 )
 
 var rclient *client.Client
-var exportsTable *lua.LTable
 
-func syncExportsTable(l *lua.LState, f *rest.Rest) error {
-	// Get the "exports" field from the rest table
-	exportsValue := l.GetField(l.GetGlobal("rest"), "exports")
-	var ok bool
-	exportsTable, ok = exportsValue.(*lua.LTable)
-	if !ok {
-		return errors.New("rest.exports is not a table")
+// syncCtx sets rest.ctx's values in the parser's ctx, and returns them
+func syncCtx(l *lua.LState, f *rest.Rest) (map[string]any, error) {
+	values, err := restlua.CtxValues(l)
+	if err != nil {
+		return nil, err
 	}
-	f.Parser.AddExportsCtx(luaconv.TableToMap(exportsTable))
-
-	return nil
+	f.Parser.AddExportsCtx(values)
+	return values, nil
 }
 
 func do(f *rest.Rest, req request.Request) (map[string]any, error) {
@@ -45,36 +40,12 @@ func do(f *rest.Rest, req request.Request) (map[string]any, error) {
 		return nil, err
 	}
 
-	// make sure to add the exports back into parsers ctx
+	// what the after hook set is for the next blocks too
 	f.Parser.AddExportsCtx(exports)
 	return exports, nil
 }
 
-func mergeIntoExports(l *lua.LState, exports map[string]any) {
-	restVal := l.GetGlobal("rest")
-	if restVal.Type() != lua.LTTable {
-		return
-	}
-	exportsVal := l.GetField(restVal, "exports")
-	var exportsTbl *lua.LTable
-	if exportsVal.Type() == lua.LTTable {
-		exportsTbl = exportsVal.(*lua.LTable)
-	} else {
-		exportsTbl = l.NewTable()
-		l.SetField(restVal, "exports", exportsTbl)
-	}
-
-	newTbl := luaconv.MapToTable(l, exports)
-	newTbl.ForEach(func(key, value lua.LValue) {
-		exportsTbl.RawSet(key, value)
-	})
-}
-
 func populateGlobalObject(l *lua.LState, f *rest.Rest, cliBlock file.CLI, cliFlags map[string]string, restArgs []string) error {
-
-	if exportsTable == nil {
-		exportsTable = l.NewTable()
-	}
 
 	cliTable := l.NewTable()
 
@@ -124,7 +95,7 @@ func populateGlobalObject(l *lua.LState, f *rest.Rest, cliBlock file.CLI, cliFla
 
 	lDoFile := func(l *lua.LState) int {
 		ignoreFail := l.ToBool(1) /* get argument */
-		if err := syncExportsTable(l, f); err != nil {
+		if _, err := syncCtx(l, f); err != nil {
 			panic(err)
 		}
 
@@ -135,7 +106,8 @@ func populateGlobalObject(l *lua.LState, f *rest.Rest, cliBlock file.CLI, cliFla
 	}
 	lDoLabel := func(l *lua.LState) int {
 		label := l.ToString(1) /* get argument */
-		if err := syncExportsTable(l, f); err != nil {
+		values, err := syncCtx(l, f)
+		if err != nil {
 			panic(err)
 		}
 		req, err := f.Request(label)
@@ -146,12 +118,15 @@ func populateGlobalObject(l *lua.LState, f *rest.Rest, cliBlock file.CLI, cliFla
 		if err != nil {
 			panic(err)
 		}
-		mergeIntoExports(l, exports)
+		if err := restlua.MergeCtx(l, values, exports); err != nil {
+			panic(err)
+		}
 		return 0 /* number of results */
 	}
 	lDoIndex := func(l *lua.LState) int {
 		idx := l.ToInt(1) /* get argument */
-		if err := syncExportsTable(l, f); err != nil {
+		values, err := syncCtx(l, f)
+		if err != nil {
 			panic(err)
 		}
 		req, err := f.RequestByIndex(idx)
@@ -162,7 +137,9 @@ func populateGlobalObject(l *lua.LState, f *rest.Rest, cliBlock file.CLI, cliFla
 		if err != nil {
 			panic(err)
 		}
-		mergeIntoExports(l, exports)
+		if err := restlua.MergeCtx(l, values, exports); err != nil {
+			panic(err)
+		}
 		return 0 /* number of results */
 	}
 	lDoLoop := func(l *lua.LState) int {
@@ -177,15 +154,15 @@ func populateGlobalObject(l *lua.LState, f *rest.Rest, cliBlock file.CLI, cliFla
 	}
 
 	restGlobal := restlua.MakeLTable(l, map[string]lua.LValue{
-		"file":    l.NewFunction(lDoFile),
-		"label":   l.NewFunction(lDoLabel),
-		"block":   l.NewFunction(lDoIndex),
-		"loop":    l.NewFunction(lDoLoop),
-		"exports": exportsTable,
+		"file":  l.NewFunction(lDoFile),
+		"label": l.NewFunction(lDoLabel),
+		"block": l.NewFunction(lDoIndex),
+		"loop":  l.NewFunction(lDoLoop),
 	})
+	restlua.SetCtx(l, restGlobal, l.NewTable())
 	l.SetGlobal("rest", restGlobal)
-	restlua.SetRequester(l, restGlobal, func(target any, exports map[string]any) (*restlua.RequestResult, error) {
-		return f.Requester(rclient)(target, exports)
+	restlua.SetRequester(l, restGlobal, func(target any, ctx map[string]any) (*restlua.RequestResult, error) {
+		return f.Requester(rclient)(target, ctx)
 	})
 
 	l.SetGlobal("sleep", l.NewFunction(func(l *lua.LState) int {

@@ -113,7 +113,7 @@ request "get user by query" {
   query = { q = "cran" }
   # cookie will come along if this is comes after "login" so
   # we don't actually need to include the token as a bearer token
-  bearer_token = exports.auth_token
+  bearer_token = ctx.auth_token
   expect {
     status = 200
     body   = { id = "1", name = "Bryan Cranston", role = "dad" }

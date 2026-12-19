@@ -40,15 +40,15 @@ request "header test" {
   body = {}
   after = <<LUA
     print('label: '..rest.label)
-    -- print('setting exports.test => hi')
-    -- rest.exports.test = 'hi'
+    -- print('setting ctx.test => hi')
+    -- rest.ctx.test = 'hi'
     -- print(inspect(rest.res.body))
     -- print('\n')
   LUA
 }
 request "copy test" {
   copy_from = "to_import::base"
-  # bearer_token = "$${lua:exports.auth_token}"
+  # bearer_token = "$${lua:ctx.auth_token}"
   body = {
     "type": "copy",
     "from": "${locals.test}",
@@ -56,22 +56,22 @@ request "copy test" {
   }
   after = <<LUA
     print('label: '.. rest.label)
-    -- print('exports => '.. rest.exports.test)
+    -- print('exports => '.. rest.ctx.test)
 
-    rest.exports = {
+    rest.ctx = {
       mexico = {
         place = "puerto vallarta"
       }
     }
-      -- rest.exports.test = json.decode(rest.res.body).status
-    -- rest.exports = {
+      -- rest.ctx.test = json.decode(rest.res.body).status
+    -- rest.ctx = {
     --   mexico = {
     --     place = "puerto vallarta",
     --   },
     --   test = json.decode(rest.res.body).status
     -- }
-    -- rest.exports.mexico = "puerto vallarta"
-    -- rest.exports.test = json.decode(rest.res.body).status
+    -- rest.ctx.mexico = "puerto vallarta"
+    -- rest.ctx.test = json.decode(rest.res.body).status
     -- print('\n')
   LUA
 }
@@ -86,7 +86,7 @@ request "form test" {
   })
   after = <<LUA
     print('label: '..rest.label)
-    print('exports => '.. inspect(rest.exports.mexico))
+    print('exports => '.. inspect(rest.ctx.mexico))
     print('\n')
   LUA
 }

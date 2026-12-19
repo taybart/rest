@@ -15,13 +15,14 @@ type HCLTest struct {
 	Body  hcl.Body `hcl:",remain"`
 }
 
-// Test is a list of request labels run in order, sharing exports. Cleanup
-// runs after, even if a step failed. Exports seeds the test's exports before
-// its first step.
+// Test is a list of request labels run in order, sharing a ctx. Cleanup
+// runs after, even if a step failed. Exports are the ctx's values before the
+// first step (`ctx`, or its old name `exports`).
 type Test struct {
 	Label      string
 	Order      []string  `hcl:"order"`
 	Cleanup    []string  `hcl:"cleanup,optional"`
+	RawCtx     cty.Value `hcl:"ctx,optional"`
 	RawExports cty.Value `hcl:"exports,optional"`
 	Exports    map[string]any
 }
@@ -33,10 +34,17 @@ func (p *Parser) Test(ht *HCLTest) (Test, error) {
 	if err := p.decode(ht.Body, &t); err != nil {
 		return t, fmt.Errorf("test(%s): %w", ht.Label, err)
 	}
+	raw := t.RawCtx
 	if !t.RawExports.IsNull() {
-		exports, err := ctyToMap(t.RawExports)
+		if !raw.IsNull() {
+			return t, fmt.Errorf("test(%s): exports is the old name of ctx, use one", ht.Label)
+		}
+		raw = t.RawExports
+	}
+	if !raw.IsNull() {
+		exports, err := ctyToMap(raw)
 		if err != nil {
-			return t, fmt.Errorf("test(%s): exports: %w", ht.Label, err)
+			return t, fmt.Errorf("test(%s): ctx: %w", ht.Label, err)
 		}
 		t.Exports = exports
 	}

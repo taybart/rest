@@ -2,6 +2,45 @@
 
 Release notes from the [GitHub releases](https://github.com/taybart/rest/releases), newest first.
 
+## Unreleased
+
+### New
+
+- **`ctx` is the one way to share values.** It replaces `exports` (client) and
+  the server's separate `rest.ctx`: scripts set `rest.ctx.token`, and requests
+  read it with `ctx.token`, or `ctx::try("id", 1)` for optional values. It
+  lasts for the whole run on a client (a file, a test, or a `cli`), and for one
+  request on a server, where middleware, the handler, and the blocks it runs
+  with `rest.request` share it. `test` blocks take `ctx = { ... }`. The old
+  names still work: `rest.exports` is the same table, `exports.token` the same
+  value, and `exports::try` warns (like `try_exports`). See "ctx" in
+  doc/CLIENT.md.
+- **Websocket handlers.** `ws` on a handler can be a script (`ws = true` still
+  echoes) that returns `open`, `message`, and `close` callbacks, or a response
+  table to refuse the connection. The connection has `ws:send`,
+  `ws:subscribe(topic)`, `ws:unsubscribe(topic)`, and `ws:close`.
+- **`rest.ws.publish(topic, message)`** sends a string, table (as json), or
+  markup element (as html) to every connection subscribed to a topic, from any
+  of the server's scripts, and returns how many that was. See "Websockets" in
+  doc/SERVER.md.
+
+### Breaking changes
+
+- **`rest.exports` isn't kept between a page's actions, or a `stateful`
+  handler's requests.** It's `rest.ctx` now, which is new for every request.
+  Keep the value in a local and pass it (`rest.request('items', { token =
+  token })`), or set it in middleware, which runs for actions too.
+- **`rest.ctx` and `rest.exports` are the same table on servers.** An `after`
+  hook that sets a value replaces one with the same name that middleware set
+  in `rest.ctx`.
+
+### Fixes
+
+- **`ws = true` handlers run their `middleware` and `expect`.** They were
+  skipped, so auth middleware on one did nothing.
+- **A table that contains itself** is an error when it's passed to a request
+  block, instead of crashing rest.
+
 ## [v0.13.2](https://github.com/taybart/rest/releases/tag/v0.13.2) - 2026-12-14
 
 ### New

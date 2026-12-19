@@ -123,8 +123,8 @@ type Server struct {
 	kvMu   sync.RWMutex
 	kvOnce sync.Once
 	kv     map[string]any
-	// rest.exports set by setup (read only after kvOnce)
-	setupExports map[string]any
+	// what setup set in rest.ctx (read only after kvOnce)
+	setupCtx map[string]any
 	// lua states of stateful handlers (set up by Routes)
 	states *pages.StateStore
 	// websocket connections, by topic (see ws.go)
@@ -173,7 +173,7 @@ type Config struct {
 }
 
 // New makes a server. It's a pointer because its routes are bound to it:
-// handlers use its kv, setup exports, and states, so a copy wouldn't see them.
+// handlers use its kv, setup ctx, and states, so a copy wouldn't see them.
 func New(c Config) *Server {
 	// every request requires its scripts' modules in a new state: check their
 	// files at most once a second (edits are still seen right away, ~1s)

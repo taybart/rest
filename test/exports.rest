@@ -12,14 +12,14 @@ request "get auth token" {
     	fail('no auth_token returned')
     	return
     end
-    rest.exports.auth_token = body.auth_token
-    print('got new auth_token: ' .. rest.exports.auth.token)
+    rest.ctx.auth_token = body.auth_token
+    print('got new auth_token: ' .. rest.ctx.auth.token)
   LUA
 }
 
 request "use exports" {
   url = "http://localhost:18080/test"
-  bearer_token = exports.auth_token
+  bearer_token = ctx.auth_token
   after = <<LUA
     print('\n===' .. rest.label .. '===')
     local auth_header, other = rest.req:header('Authorization')
@@ -28,19 +28,19 @@ request "use exports" {
     	fail('missing or incorrect auth_token')
     	return
     end
-    inspect.print(rest.exports.body)
+    inspect.print(rest.ctx.body)
     print(inspect(json.decode(rest.res.body)))
   LUA
 }
 
 request "unknown route" {
   url = "http://localhost:18080/unknown"
-  bearer_token = exports.auth_token
+  bearer_token = ctx.auth_token
   expect = 404
   after = <<LUA
     print('\n===' .. rest.label .. '===')
     if not tools.expected() then return end
-    inspect.print(rest.exports)
+    inspect.print(rest.ctx)
     print(rest.res.dump)
   LUA
 }

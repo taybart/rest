@@ -42,7 +42,7 @@ locals { api = "%s" }
 
 request "item" {
   skip   = true
-  url    = "${locals.api}/item/${exports::try("id", 1)}"
+  url    = "${locals.api}/item/${ctx::try("id", 1)}"
   expect = 200
 }
 
@@ -50,14 +50,14 @@ request "login" {
   url    = "${locals.api}/login"
   method = "POST"
   after  = <<LUA
-    rest.exports.token = json.decode(rest.res.body).token
+    rest.ctx.token = json.decode(rest.res.body).token
   LUA
 }
 
 # post processed: returns the title (and the id)
 request "title" {
   skip  = true
-  url   = "${locals.api}/item/${exports::try("id", 1)}"
+  url   = "${locals.api}/item/${ctx::try("id", 1)}"
   after = [lib.expected, <<-MIDNIGHT
     local item = rest.res:json()
     return item.title, { id = item.id, tags = { 'a', 'b' } }
@@ -68,7 +68,7 @@ request "title" {
 
 request "cached" {
   skip  = true
-  url   = "${locals.api}/cached/${exports::try("id", 1)}"
+  url   = "${locals.api}/cached/${ctx::try("id", 1)}"
   cache = "5m"
 }
 
@@ -102,8 +102,8 @@ server {
   }
   handler "GET" "/token" {
     fn = <<LUA
-      local token = rest.exports.token
-      rest.exports.token = 'changed' -- only for this request
+      local token = rest.ctx.token
+      rest.ctx.token = 'changed' -- only for this request
       return { status = 200, body = token }
     LUA
   }
@@ -128,7 +128,7 @@ server {
   handler "GET" "/login" {
     fn = <<LUA
       local res = rest.request('login')
-      return { status = 200, body = res.status .. ' ' .. rest.exports.token }
+      return { status = 200, body = res.status .. ' ' .. rest.ctx.token }
     LUA
   }
   handler "GET" "/fail" {
@@ -141,8 +141,8 @@ server {
   handler "GET" "/count" {
     stateful = true
     fn = <<LUA
-      rest.exports.n = (rest.exports.n or 0) + 1
-      return { status = 200, headers = { ["X-Midnight-State"] = rest.state }, body = tostring(rest.exports.n) }
+      rest.ctx.n = (rest.ctx.n or 0) + 1
+      return { status = 200, headers = { ["X-Midnight-State"] = rest.state }, body = tostring(rest.ctx.n) }
     LUA
   }
 }
@@ -189,7 +189,7 @@ func TestServerRequests(t *testing.T) {
 
 	cases := []struct{ path, want string }{
 		{"/item/7", "item 7"},
-		{"/first", "item 1"}, // by index, with exports::try's default
+		{"/first", "item 1"}, // by index, with ctx::try's default
 		{"/token", "tok"},    // setup's exports
 		{"/token", "tok"},    // not changed by the last request
 		{"/item/8", "item 8"},
@@ -226,11 +226,11 @@ func TestServerRequests(t *testing.T) {
 		t.Errorf("fail: got %d %q", status, body)
 	}
 
-	// a stateful handler keeps its exports
+	// ctx is per request, even in a stateful handler's kept state
 	_, n, h := get(t, ts.URL+"/count")
 	_, n2, _ := get(t, ts.URL+"/count", server.StateHeader, h.Get(server.StateHeader))
-	if n != "1" || n2 != "2" {
-		t.Errorf("stateful exports: got %s, %s", n, n2)
+	if n != "1" || n2 != "1" {
+		t.Errorf("stateful ctx: got %s, %s", n, n2)
 	}
 }
 

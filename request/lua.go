@@ -1,7 +1,6 @@
 package request
 
 import (
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httputil"
@@ -12,19 +11,6 @@ import (
 	"github.com/taybart/midnight/luaconv"
 	restlua "github.com/taybart/rest/lua"
 )
-
-func getExportsTable(l *lua.LState) (*lua.LTable, error) {
-	exportsValue := l.GetField(l.GetGlobal("rest"), "exports")
-	if exportsValue.Type() != lua.LTTable {
-		return nil, fmt.Errorf("rest.exports is not a table")
-	}
-	return exportsValue.(*lua.LTable), nil
-}
-
-func syncExportsTable(l *lua.LState) error {
-	_, err := getExportsTable(l)
-	return err
-}
 
 func populateGlobalObject(l *lua.LState, req *Request, res *http.Response, jar http.CookieJar) error {
 	defer res.Body.Close()
@@ -93,17 +79,12 @@ func populateGlobalObject(l *lua.LState, req *Request, res *http.Response, jar h
 	})
 	restlua.SetResponseMetatable(l, resTbl, res)
 
-	exportsTable := l.NewTable()
-	if len(req.Exports) > 0 {
-		exportsTable = luaconv.MapToTable(l, req.Exports)
-	}
-
 	table := restlua.MakeLTable(l, map[string]lua.LValue{
-		"label":   lua.LString(req.Label),
-		"req":     reqTbl,
-		"res":     resTbl,
-		"exports": exportsTable,
+		"label": lua.LString(req.Label),
+		"req":   reqTbl,
+		"res":   resTbl,
 	})
+	restlua.SetCtx(l, table, luaconv.MapToTable(l, req.Exports))
 	l.SetGlobal("rest", table)
 	l.SetGlobal("__rest_check_expectation", l.NewFunction(func(l *lua.LState) int {
 		var exp *Expect
@@ -146,9 +127,6 @@ func execute(l *lua.LState, code, lang string) ([]any, error) {
 	if err := restlua.Exec(l, code, lang); err != nil {
 		return nil, err
 	}
-	if err := syncExportsTable(l); err != nil {
-		return nil, err
-	}
 	var returns []any
 	for i := base + 1; i <= l.GetTop(); i++ {
 		returns = append(returns, luaconv.ToGo(l.Get(i)))
@@ -161,7 +139,7 @@ func (r *Request) RunAfterHook(res *http.Response, jar http.CookieJar) (map[stri
 	return exports, err
 }
 
-// RunAfterHookReturns runs the after hook, returning its exports and what it
+// RunAfterHookReturns runs the after hook, returning its ctx and what it
 // returned (nil if it didn't return anything).
 func (r *Request) RunAfterHookReturns(res *http.Response, jar http.CookieJar) (map[string]any, []any, error) {
 
@@ -182,9 +160,9 @@ func (r *Request) RunAfterHookReturns(res *http.Response, jar http.CookieJar) (m
 	if err != nil {
 		return nil, nil, err
 	}
-	exportsTable, err := getExportsTable(l)
+	ctx, err := restlua.CtxValues(l)
 	if err != nil {
 		return nil, nil, err
 	}
-	return luaconv.TableToMap(exportsTable), returns, nil
+	return ctx, returns, nil
 }

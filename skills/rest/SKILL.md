@@ -8,7 +8,7 @@ description: Write, run, test, debug, and export `.rest` files using the `rest` 
 `rest` is an HCL-based HTTP/WebSocket client, mock/dev server, and interactive CLI builder with an embedded Lua runtime.
 
 For full reference documentation and working examples, read:
-- `references/CLIENT.md` — Detailed client config, functions, Lua `after` hooks, `expect` matchers, WebSockets, exports, and `cli` blocks.
+- `references/CLIENT.md` — Detailed client config, functions, Lua `after` hooks, `expect` matchers, WebSockets, `ctx`, and `cli` blocks.
 - `references/SERVER.md` — Detailed server config, routes, `handler` functions, `middleware`, `kv` store, and `setup` hooks.
 - `references/PAGES.md` — HTML apps on the server: returning midnight markup, interactive `page` handlers, fetching data with `rest.request`, and stateful handlers.
 - `references/examples/` — Complete client (`references/examples/client/`) and server (`references/examples/server/`) `.rest` files.
@@ -139,14 +139,14 @@ request "login" {
   # `after` accepts a pre-canned `lib.*` hook, helper call, `<<LUA ... LUA` string, or a list of hooks
   after = [
     lib.expected,
-    inspect_res("id", "token"),
-    export_res({ auth_token = "token" }),
+    lib::inspect_res("id", "token"),
+    lib::export_res({ auth_token = "token" }),
   ]
 }
 
 request "get profile" {
   url          = "${locals.base_url}/me"
-  bearer_token = exports.auth_token # required: errors if "login" didn't export it
+  bearer_token = ctx.auth_token # required, so no ctx::try: it should fail if "login" didn't set it
   query        = { expand = "roles" }
   expect       = 200
   after        = [lib.expected, lib.inspect_res]
@@ -159,7 +159,16 @@ request "get profile" {
 - **Environment & Files:** `env("VAR")`, `env("VAR", "default")` (falls back when unset or empty; the default is only evaluated then). Conditionals only evaluate the branch they pick, so `env("PASSWORD", locals.prod ? op::read("op://...") : "admin")` only calls `op` for prod with `PASSWORD` unset, `read("./path/to/file")`, `op::read("op://vault/item/field" [, account])` (1Password secret via the `op` CLI, cached per run; `env("PASSWORD", op::read(...))` lets an env var override it without calling `op`; prefer it over pasting secrets into the file)
 - **IDs:** `uuid()`, `ulid()`, `nanoid([size [, alphabet]])`
 - **Encoding & Templates:** `json::enc(map)`, `json::dec(str)`, `b64::enc(str)`, `b64::dec(str)`, `jwt::sign(claims, secret [, opts])`, `jwt::dec(token)`, `form(map)`, `btmpl(str, map_or_list)`, `tmpl(str, map)` (go template; map values can be lists / objects, `{{lua .x}}` writes a lua literal), `lua::enc(value)` (an HCL value as a lua / midnight literal) (`json_enc`, `json_dec`, `b64_enc`, `b64_dec`, `jwt_sign`, `jwt_enc`, `jwt_dec` are the deprecated names, they warn)
-- **Exports:** use `exports.<key>` (or `rest.exports.<key>`) when the export is required: it errors if the key isn't set. Only use `exports::try("key", default)` when there's a real fallback value (ex. `exports::try("id", 8863)`); never `exports::try("key", "")` or a placeholder default, which just hides a missing export. (`try_exports` is the deprecated name.)
+- **`ctx`:** values shared between requests, for the whole run (or one request on a server). Scripts set them with `rest.ctx.<key> = ...` (or `lib::export_res`), requests read them with `ctx.<key>`.
+  - **Use `ctx.<key>` directly for anything that has to exist** (auth tokens, ids from an earlier response, anything a previous request sets). It's supposed to fail when the value isn't there: the error names the missing key and line, before anything is sent. Don't guard against it.
+  - **`ctx::try("key", default)` is only for optional values**, where the request is still correct with the default, ex. `ctx::try("page", 1)`, or `ctx::try("id", 8863)` so a block also runs on its own. If the only default you can think of is `""`, `"none"`, or a placeholder, the value is required: use `ctx.<key>`.
+
+    ```hcl
+    bearer_token = ctx.auth_token                # right: fails if login didn't run
+    bearer_token = ctx::try("auth_token", "")    # wrong: sends an unauthenticated request, and the real problem shows up as a confusing 401
+    ```
+  - In scripts a missing `rest.ctx.<key>` is `nil`, not an error: use `assert(rest.ctx.<key>, 'run login first')` if it's required.
+  - `exports.<key>`, `rest.exports`, `exports::try`, and `try_exports` are the old names. Don't write them in new files, and the same rule applies when updating old ones: an `exports::try` on a required value becomes `ctx.<key>`, not `ctx::try`.
 - **Pre-canned `after` hooks (`lib`):**
   - `lib.expected` — checks the `expect` status/block and fails the run on mismatch (always include in `after` when both `expect` and `after` are set, as custom `after` hooks override automatic `expect` checking unless `lib.expected` or `tools.expected()` is called)
   - `lib.inspect_res`, `lib.inspect_req`, `lib.inspect_jwt` — decode and pretty-print response/request body or JWT
@@ -190,8 +199,8 @@ When writing `after = <<LUA ... LUA`:
   - Fields: `rest.req.body`, `rest.req.headers`, `rest.req.cookies`, `rest.req.method`, `rest.req.query`, `rest.req.url`, `rest.req.dump`
   - Fields: `rest.res.body`, `rest.res.headers`, `rest.res.cookies`, `rest.res.status`, `rest.res.dump`
   - Methods (use `:`): `rest.req:header("name")`, `rest.req:query("key")`, `rest.req:cookie("name")`, `rest.req:bearer_token()`, `rest.res:header("name")`, `rest.res:cookie("name")`
-- **Sharing state to subsequent requests:** `rest.exports.my_key = "value"`
-- **Running request blocks from lua:** `local res, err = rest.request("label" or index, { id = 1 })` (in `cli` fns and server handlers/pages/middleware/`setup`). The exports table is set in `rest.exports` first (read it in the block with `exports.id` / `exports::try("id", default)`); runs `expect` + `after` like `-l` (after-hook exports merge into `rest.exports`); returns a `rest.res`-like table with `:json()` — or, if the after hook `return`s values, those instead (copied as data), so post-process in the block's hook — or `nil, err`. A block with an after hook only checks `expect` if the hook includes `lib.expected`. Works on `skip = true` / skipped imported blocks. In a server, each request has its own exports (seeded from `setup`'s; kept across requests for `stateful` handlers/pages), and no cookie jar. Make outbound requests this way, as request blocks, not ad hoc. Add `cache = "5m"` to a block to keep its 2xx responses (keyed by everything sent; shared across server requests; `expect`/`after` still run; only applies to `rest.request`, not `rest -f`; a cached response's `:json()` is decoded once and shared read-only, so writing to it errors — copy first).
+- **Sharing state to subsequent requests:** `rest.ctx.my_key = "value"`
+- **Running request blocks from lua:** `local res, err = rest.request("label" or index, { id = 1 })` (in `cli` fns and server handlers/pages/middleware/`setup`). The table is set in `rest.ctx` first (read it in the block with `ctx.id` / `ctx::try("id", default)`); runs `expect` + `after` like `-l` (what the hook sets in `rest.ctx` is set in the caller's); returns a `rest.res`-like table with `:json()` — or, if the after hook `return`s values, those instead (copied as data), so post-process in the block's hook — or `nil, err`. A block with an after hook only checks `expect` if the hook includes `lib.expected`. Works on `skip = true` / skipped imported blocks. In a server, each request has its own `ctx` (seeded from `setup`'s; also new for each page action and `stateful` request, so keep values in locals and pass them, or set them in middleware), and no cookie jar. Make outbound requests this way, as request blocks, not ad hoc. Add `cache = "5m"` to a block to keep its 2xx responses (keyed by everything sent; shared across server requests; `expect`/`after` still run; only applies to `rest.request`, not `rest -f`; a cached response's `:json()` is decoded once and shared read-only, so writing to it errors — copy first).
 
 ---
 
@@ -227,8 +236,8 @@ cli {
 }
 
 request "fetch user" {
-  url   = "https://api.example.com/users/${exports.user}"
-  after = export_res({ result = "name" })
+  url   = "https://api.example.com/users/${ctx.user}"
+  after = lib::export_res({ result = "name" })
 }
 ```
 For interactive REPL loops (`loop = <<LUA ... LUA`, `PROMPT`, `input`, `goto continue`), consult `references/CLIENT.md`.
@@ -237,11 +246,11 @@ For interactive REPL loops (`loop = <<LUA ... LUA`, `PROMPT`, `input`, `goto con
 
 ## Tests (`test` Block)
 
-A `test` runs request labels in order, sharing exports and cookies between its steps. Each test starts fresh, so list the login step in every test that needs it. Run with `-T` / `-T NAME`. A plain `rest -f` ignores tests.
+A `test` runs request labels in order, sharing `ctx` and cookies between its steps. Each test starts fresh, so list the login step in every test that needs it. Run with `-T` / `-T NAME`. A plain `rest -f` ignores tests.
 
 ```hcl
 test "checkout" {
-  exports = { sku = "abc-1" }                         # optional, seeds exports before the first step
+  ctx     = { sku = "abc-1" }                         # optional, seeds ctx before the first step
   order   = ["lib::login", "create cart", "add item"] # skipped and imported requests are allowed
   cleanup = ["delete cart"]                           # runs even when a step fails
 }

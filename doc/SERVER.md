@@ -209,7 +209,7 @@ return {
 }
 ```
 
-Handler functions are passed a global `rest` table containing `rest.path`, `rest.ctx`, `rest.req`, `rest.exports`, and `rest.request` (see [Requests](#requests-restrequest)):
+Handler functions are passed a global `rest` table containing `rest.path`, `rest.ctx`, `rest.req`, and `rest.request` (see [Requests](#requests-restrequest)):
 
 ```lua
 rest.req = {
@@ -376,11 +376,10 @@ See [examples/server/websocket.rest](./examples/server/websocket.rest).
 ### Requests (`rest.request`)
 
 Scripts (handlers, pages, middleware, and `setup`) can run the file's `request`
-blocks (including imported ones) with `rest.request(label [, exports])` (or a
+blocks (including imported ones) with `rest.request(label [, ctx])` (or a
 block index), see [CLIENT.md](CLIENT.md#running-requests-from-lua-restrequest).
-`rest.exports` is what request blocks see as `exports`: each request has its
-own, starting from what `setup` exported, and a `stateful` handler's are kept
-in its state. The server doesn't keep cookies from responses.
+`rest.ctx` is what request blocks see as `ctx`: each request has its own,
+starting from what `setup` set in it. The server doesn't keep cookies from responses.
 
 ### Validating requests (`expect`)
 
@@ -618,7 +617,7 @@ handler "*" "/api/" {
 }
 ```
 
-`strip` runs before the target's path is added, so `target = "localhost:8081/v2"` with `strip = "/api"` sends `/api/users` to `/v2/users`. Header values are evaluated once when the file loads (so `env()`, `locals` and `exports` work), not per request.
+`strip` runs before the target's path is added, so `target = "localhost:8081/v2"` with `strip = "/api"` sends `/api/users` to `/v2/users`. Header values are evaluated once when the file loads (so `env()`, `locals` and `ctx` work), not per request.
 
 `insecure` only applies to the proxy it's set on, and the server prints a warning at startup for each one. It's separate from `insecure_no_verify_tls` in the `config` block, which only affects client requests, so turning verification off for your local mock server doesn't also turn it off for a proxy to a real backend.
 
@@ -672,11 +671,11 @@ server {
 }
 ```
 
-`setup` can also use `rest.request`, and what it sets in `rest.exports` is where every request's exports start:
+`setup` can also use `rest.request`, and what it sets in `rest.ctx` is where every request's `ctx` starts:
 
 ```hcl
 setup = <<LUA
-    assert(rest.request("login")) -- its after hook sets rest.exports.token
+    assert(rest.request("login")) -- its after hook sets rest.ctx.token
 LUA
 ```
 
@@ -702,7 +701,9 @@ You can define reusable `middleware` blocks in `server` and reference them on an
 
 - If a middleware returns `nil` (or nothing), execution proceeds to the next middleware or handler.
 - If a middleware returns a response table (e.g. `return { status = 401, body = ... }`), it short-circuits the request and sends that response immediately.
-- Middleware and handler `fn` scripts share `rest.ctx` (a table) for passing values downstream within the same request.
+- Middleware and handler `fn` scripts share `rest.ctx` (a table) for passing values downstream within the same request. Request blocks run with `rest.request` can use them too, as `ctx.<key>`.
+- `rest.ctx` is new for every request, also in `stateful` handlers and page actions (middleware runs again for those). For a websocket it lasts as long as the connection.
+- An `after` hook's values are set in the same `rest.ctx`, so a hook that sets `rest.ctx.user` replaces the one your middleware set.
 
 ```hcl
 server {

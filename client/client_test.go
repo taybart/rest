@@ -128,7 +128,7 @@ func TestLibHookExecution(t *testing.T) {
     lib.dump,
     lib::inspect_res("id", "name"),
     lib::export_res({ token = "user.token", user_id = "id" }),
-    "rest.exports.req_dump = rest.req.dump",
+    "rest.ctx.req_dump = rest.req.dump",
   ]
 }
 `, srv.URL)

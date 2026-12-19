@@ -380,7 +380,7 @@ func makeNanoIDFunc() function.Function {
 	})
 }
 
-func makeTryExportsFunc(exports map[string]cty.Value) function.Function {
+func makeTryCtxFunc(exports map[string]cty.Value) function.Function {
 	return function.New(&function.Spec{
 		VarParam: &function.Parameter{
 			Name:             "args",
@@ -390,7 +390,7 @@ func makeTryExportsFunc(exports map[string]cty.Value) function.Function {
 		},
 		Type: func(args []cty.Value) (cty.Type, error) {
 			if len(args) == 0 || args[0].IsNull() {
-				return cty.DynamicPseudoType, errors.New("exports key is required")
+				return cty.DynamicPseudoType, errors.New("ctx::try: a key is required")
 			}
 			if !args[0].IsKnown() {
 				return cty.DynamicPseudoType, nil
@@ -406,7 +406,7 @@ func makeTryExportsFunc(exports map[string]cty.Value) function.Function {
 		},
 		Impl: func(args []cty.Value, retType cty.Type) (cty.Value, error) {
 			if len(args) == 0 || args[0].IsNull() {
-				return cty.NilVal, errors.New("exports key is required")
+				return cty.NilVal, errors.New("ctx::try: a key is required")
 			}
 
 			key := args[0].AsString()
