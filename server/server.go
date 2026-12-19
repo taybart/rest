@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"sync"
 	"time"
 
@@ -208,6 +209,21 @@ func (s *Server) logPrefix() string {
 	return s.Config.Name + ": "
 }
 
+// listen binds the configured address. The returned addr is what was asked for
+// with the port that was actually bound, since port 0 lets the os pick one
+func (s *Server) listen() (ln net.Listener, addr string, err error) {
+	host, _, err := net.SplitHostPort(s.Config.Addr)
+	if err != nil {
+		return nil, "", err
+	}
+	ln, err = net.Listen("tcp", s.Config.Addr)
+	if err != nil {
+		return nil, "", err
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	return ln, net.JoinHostPort(host, strconv.Itoa(port)), nil
+}
+
 func (s *Server) Serve() error {
 
 	if s.dev != nil {
@@ -216,20 +232,25 @@ func (s *Server) Serve() error {
 	if s.Config.Tailscale {
 		return s.serveTailscale()
 	}
+	ln, addr, err := s.listen()
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
 	if !s.Config.Quiet {
-		log.Infof("%slistening to %s...\n", s.logPrefix(), s.Config.Addr)
+		log.Infof("%slistening to %s...\n", s.logPrefix(), addr)
 	}
 	if s.Config.TLS != "" {
 		crt := fmt.Sprintf("%s.crt", s.Config.TLS)
 		key := fmt.Sprintf("%s.key", s.Config.TLS)
-		if err := s.Server.ListenAndServeTLS(crt, key); err != nil {
+		if err := s.Server.ServeTLS(ln, crt, key); err != nil {
 			if !errors.Is(err, http.ErrServerClosed) {
 				return err
 			}
 		}
 		return nil
 	}
-	if err := s.Server.ListenAndServe(); err != nil {
+	if err := s.Server.Serve(ln); err != nil {
 		if !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
@@ -245,7 +266,12 @@ func (s *Server) serveTailscale() error {
 	if err != nil {
 		return err
 	}
-	host, port, err := net.SplitHostPort(s.Config.Addr)
+	ln, addr, err := s.listen()
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return err
 	}
@@ -256,7 +282,7 @@ func (s *Server) serveTailscale() error {
 		log.Infof("%slistening to https://%s:%s...\n", s.logPrefix(), ts.Domain, port)
 	}
 	s.Server.TLSConfig = &tls.Config{GetCertificate: ts.GetCertificate}
-	if err := s.Server.ListenAndServeTLS("", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := s.Server.ServeTLS(ln, "", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
