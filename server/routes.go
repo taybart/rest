@@ -93,7 +93,7 @@ func (s *Server) registerHandlerFns(fallback http.HandlerFunc) {
 		}
 		switch {
 		case handler.WS:
-			s.Router.HandleFunc(pattern, s.HandleWSEcho("*"))
+			s.Router.HandleFunc(pattern, s.HandleWS(handler))
 		default:
 			s.Router.HandleFunc(pattern, s.logged(gzipHandler(s.CustomHandlerFn(handler))))
 		}
@@ -269,18 +269,12 @@ func (s *Server) HandleWSEcho(method string) http.HandlerFunc {
 				r.Method,
 				r.URL.Path,
 			)
-			upgrader := websocket.Upgrader{
-				ReadBufferSize:  1024,
-				WriteBufferSize: 1024,
-			}
-			if s.Config.Cors {
-				upgrader.CheckOrigin = func(r *http.Request) bool { return true }
-			}
-			conn, err := upgrader.Upgrade(w, r, nil)
+			conn, err := s.upgrader().Upgrade(w, r, nil)
 			if err != nil {
 				log.Error(err)
 				return
 			}
+			defer conn.Close()
 			for {
 				messageType, p, err := conn.ReadMessage()
 				if err != nil {

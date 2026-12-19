@@ -109,7 +109,8 @@ server {
     # if you need a more complicated test server you can add specific handlers
     # handlers can share a path with different methods ("GET" "/path" and "POST" "/path"), "*" matches any method
     handler "GET" "/path" {
-        # override responses and just serve a websocket echo path
+        # override responses and just serve a websocket echo path, or handle
+        # connections with a script (see Websockets below)
         ws = true
         # either use lua to create a more complex response
         fn = "similar concept to the after hook in the client files (see hander fns below)"
@@ -273,6 +274,104 @@ they're cheap to use from every request.
 Handlers can return HTML (with midnight's markup), serve interactive `page`s, and
 keep their lua state between requests (`stateful = true`): see
 [PAGES.md](PAGES.md).
+
+### Websockets (`ws`, `rest.ws.publish`)
+
+`ws = true` echoes messages back. A script handles connections itself: it runs
+before the connection is accepted (after the handler's `middleware` and
+`expect`), and returns its callbacks, all optional:
+
+```hcl
+server {
+  address = "localhost:8080"
+
+  handler "GET" "/ws/{room}" {
+    middleware = ["auth"]
+    ws = <<-MN
+      local room = "room:{rest.req:path_value('room')}"
+      local count = 0 -- per connection
+      return {
+        open = ws -> { ws:subscribe(room) },
+        message = (ws, msg) -> {
+          count += 1
+          rest.ws.publish(room, { text = msg.text, count = count })
+        },
+        close = (ws, code, reason) -> { print('closed', code, reason) },
+      }
+    MN
+  }
+
+  # anything the server runs can publish: handlers, page actions, middleware, ...
+  handler "POST" "/deploy" {
+    fn = <<-MN
+      rest.ws.publish('room:status', <p>deployed {json.decode(rest.req.body).version}</p>)
+      return { status = 204 }
+    MN
+  }
+}
+```
+
+`rest.ws.publish(topic, message)` sends to every connection subscribed to the
+topic, and returns how many that was. The callbacks' `ws` is their own connection:
+
+- `ws:send(message)` - returns `false` if the connection is closed
+- `ws:subscribe(topic)` / `ws:unsubscribe(topic)` - topics are any string, and
+  closing unsubscribes from all of them
+- `ws:close([code [, reason]])` - after what's already sent. The code is `1000`
+  (the default), or `3000` to `4999`
+
+**Messages**: strings are sent as is, tables as json, and markup elements as
+html (escaped, like in pages). A received json object or array is a table,
+anything else is a string (check `type(msg)`, clients can send whatever they like).
+
+**Refusing connections**: return a response table instead of callbacks, ex.
+`return { status = 403 }`, or do it in middleware.
+
+**Reaching one user**: subscribe their connections to a topic of their own (each
+tab is a connection). Take the user from something the server checked (ex. what
+auth middleware put in `rest.ctx`), not from the path or query, or anyone can
+subscribe to someone else's messages.
+
+```midnight
+local user = rest.ctx.user
+return { open = ws -> { ws:subscribe("user:{user}") } }
+
+-- elsewhere
+if rest.ws.publish("user:{id}", 'your build finished') == 0 {
+  -- they're not connected
+}
+```
+
+**Updating a page**: browsers don't reconnect on their own, and what's published
+while they're disconnected is lost (if that matters, keep the latest in `kv`,
+and send it in `open`).
+
+```html
+<div id="status"></div>
+<script>
+  const connect = () => {
+    const ws = new WebSocket('/ws/status')
+    ws.onmessage = (e) => { document.getElementById('status').innerHTML = e.data }
+    ws.onclose = () => setTimeout(connect, 1000)
+  }
+  connect()
+</script>
+```
+
+On an interactive page, an action that changes the component around an element
+also replaces what your js put in it, so keep the element outside of components
+that change.
+
+- Each connection has its own lua state (roughly 0.3-2MB), and its callbacks run
+  one at a time. With only `open`, the state is closed after it runs, so
+  connections that just listen are cheap. `max_states` doesn't limit connections.
+- An error in a callback is logged, and closes the connection (`1011`).
+- Clients can send messages up to 1MB. A client that's 256 messages behind is
+  disconnected.
+- Browsers can only connect from the server's own origin, unless `cors = true`.
+- Topics are in memory: they're not shared between server processes.
+
+See [examples/server/websocket.rest](./examples/server/websocket.rest).
 
 ### Requests (`rest.request`)
 

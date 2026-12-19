@@ -376,6 +376,9 @@ func (p *Parser) Server() (server.Config, error) {
 				if attr == nil {
 					attr = script.Attributes["page"]
 				}
+				if attr == nil {
+					attr = script.Attributes["ws"]
+				}
 				if attr != nil {
 					expr = attr.Expr
 				}
@@ -431,6 +434,9 @@ func (p *Parser) Server() (server.Config, error) {
 			seen[key] = true
 		}
 		for k, handler := range serv.Handlers {
+			if err := p.parseHandlerWS(handler); err != nil {
+				return serv, err
+			}
 			if handler.Cache != "" {
 				if err := parseHandlerCache(handler); err != nil {
 					return serv, err

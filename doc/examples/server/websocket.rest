@@ -1,0 +1,47 @@
+# A page updated from the server over a websocket:
+#   rest -s -f websocket.rest
+# open http://localhost:18080 (in a few tabs), then:
+#   curl localhost:18080/status -d 'deploying...'
+server {
+  address = "localhost:18080"
+
+  handler "GET" "/{$}" {
+    page = <<-MN
+      return <html>
+        <body>
+          <h1>status</h1>
+          <div id="status">waiting...</div>
+          <script>
+            const connect = () => {
+              const ws = new WebSocket('/ws')
+              ws.onmessage = (e) => { document.getElementById('status').innerHTML = e.data }
+              ws.onclose = () => setTimeout(connect, 1000)
+            }
+            connect()
+          </script>
+        </body>
+      </html>
+    MN
+  }
+
+  handler "GET" "/ws" {
+    ws = <<-MN
+      return {
+        open = ws -> {
+          ws:subscribe('status')
+          -- what it missed
+          local last = kv.get('status')
+          if last { ws:send(<p>{last}</p>) }
+        },
+      }
+    MN
+  }
+
+  handler "POST" "/status" {
+    fn = <<-MN
+      kv.set('status', rest.req.body)
+      local n = rest.ws.publish('status', <p>{rest.req.body}</p>)
+      return { status = 200, body = "sent to {n}\n" }
+    MN
+  }
+}

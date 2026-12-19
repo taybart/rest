@@ -117,6 +117,7 @@ func (s *Server) RunLuaSetup() error {
 	rest := l.NewTable()
 	l.SetGlobal("rest", rest)
 	restlua.SetRequester(l, rest, s.Config.Requester)
+	s.setWS(l, rest)
 	if err := execute(l, s.Config.Setup, s.Config.SetupLang); err != nil {
 		return err
 	}
@@ -139,6 +140,49 @@ func (s *Server) findMiddleware(name string) (*Middleware, bool) {
 		}
 	}
 	return nil, false
+}
+
+// setupRequest sets the globals scripts get for a request (rest, kv)
+func (s *Server) setupRequest(l *lua.LState, req *http.Request, stateID string) error {
+	// (a kept state keeps its rest table, and so its exports)
+	if err := restlua.SetRestGlobal(l, req); err != nil {
+		return err
+	}
+	rest := l.GetGlobal("rest").(*lua.LTable)
+	if stateID != "" {
+		l.SetField(rest, "state", lua.LString(stateID))
+	}
+	if err := s.luaHelpers(l); err != nil {
+		return err
+	}
+	if _, ok := l.GetField(rest, "exports").(*lua.LTable); !ok {
+		l.SetField(rest, "exports", luaconv.MapToTable(l, s.setupExports))
+	}
+	restlua.SetRequester(l, rest, s.Config.Requester)
+	s.setWS(l, rest)
+	return nil
+}
+
+// runMiddleware runs the handler's middleware, true if one responded
+func (s *Server) runMiddleware(l *lua.LState, handler *Handler) (Response, bool, error) {
+	for _, mwName := range handler.Middleware {
+		mw, ok := s.findMiddleware(mwName)
+		if !ok {
+			return Response{}, false, fmt.Errorf("middleware %q not found", mwName)
+		}
+		l.SetTop(0)
+		if err := execute(l, mw.Fn, mw.Lang); err != nil {
+			return Response{}, false, err
+		}
+		if l.GetTop() > 0 && l.Get(-1) != lua.LNil {
+			if _, ok := l.Get(-1).(*lua.LTable); !ok {
+				return Response{}, false, fmt.Errorf("middleware %q must return a response table, markup element, or nil%s", mwName, returnedHint(l.Get(-1)))
+			}
+			mapped, err := mapLuaResult(l, l.Get(-1))
+			return mapped, true, err
+		}
+	}
+	return Response{}, false, nil
 }
 
 func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.ResponseWriter) (Response, bool, error) {
@@ -195,38 +239,11 @@ func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.Resp
 		}
 	}
 
-	// (a kept state keeps its rest table, and so its exports)
-	if err := restlua.SetRestGlobal(l, req); err != nil {
+	if err := s.setupRequest(l, req, stateID); err != nil {
 		return res, false, err
 	}
-	rest := l.GetGlobal("rest").(*lua.LTable)
-	if stateID != "" {
-		l.SetField(rest, "state", lua.LString(stateID))
-	}
-	if err := s.luaHelpers(l); err != nil {
-		return res, false, err
-	}
-	if _, ok := l.GetField(rest, "exports").(*lua.LTable); !ok {
-		l.SetField(rest, "exports", luaconv.MapToTable(l, s.setupExports))
-	}
-	restlua.SetRequester(l, rest, s.Config.Requester)
-
-	for _, mwName := range handler.Middleware {
-		mw, ok := s.findMiddleware(mwName)
-		if !ok {
-			return res, false, fmt.Errorf("middleware %q not found", mwName)
-		}
-		l.SetTop(0)
-		if err := execute(l, mw.Fn, mw.Lang); err != nil {
-			return res, false, err
-		}
-		if l.GetTop() > 0 && l.Get(-1) != lua.LNil {
-			if _, ok := l.Get(-1).(*lua.LTable); !ok {
-				return res, false, fmt.Errorf("middleware %q must return a response table, markup element, or nil%s", mwName, returnedHint(l.Get(-1)))
-			}
-			mapped, err := mapLuaResult(l, l.Get(-1))
-			return mapped, true, err
-		}
+	if mwRes, responded, err := s.runMiddleware(l, handler); err != nil || responded {
+		return mwRes, responded, err
 	}
 
 	if err := ValidateRequest(handler.Expect, req); err != nil {

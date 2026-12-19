@@ -47,7 +47,11 @@ type Handler struct {
 	// parser; a proxy { } block decodes straight into Proxy
 	ProxyHCL hcl.Expression `json:"-" hcl:"proxy,optional"`
 	Proxy    *Proxy         `json:"proxy,omitempty" hcl:"proxy,block"`
-	WS       bool           `json:"ws" hcl:"ws,optional"`
+	// ws = true (echo) or a script lands in WSHCL, and is moved into WS and
+	// WSFn (the script, see ws.go) by the parser
+	WSHCL hcl.Expression `json:"-" hcl:"ws,optional"`
+	WS    bool           `json:"ws"`
+	WSFn  string         `json:"ws_fn,omitempty"`
 	// Stateful keeps the lua state between requests (see state.go).
 	Stateful bool `json:"stateful" hcl:"stateful,optional"`
 	// Page is like Fn, but returns a markup element that's served as an
@@ -123,6 +127,8 @@ type Server struct {
 	setupExports map[string]any
 	// lua states of stateful handlers (set up by Routes)
 	states *pages.StateStore
+	// websocket connections, by topic (see ws.go)
+	ws wsHub
 	// dev mode (see dev.go), nil without it
 	dev *devMode
 }
