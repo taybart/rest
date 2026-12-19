@@ -34,8 +34,8 @@ schema = 3
     hash = 'sha256-vTIGEFMEi+30ZdO6ffMNJ/kId6pZs5bbyqov8xe9BM0='
 
   [mod.'github.com/hashicorp/hcl/v2']
-    version = 'v2.25.0'
-    hash = 'sha256-DcNtslV2dBP+CosZspU38BpjlmndYINKlWTMRcf8kk4='
+    version = 'v2.26.0'
+    hash = 'sha256-RNQ/mgt9tsAypTZZqjcpA1PRNVQ0rDC/2GuSQ4n2pSE='
 
   [mod.'github.com/matoous/go-nanoid/v2']
     version = 'v2.1.0'
@@ -50,8 +50,8 @@ schema = 3
     hash = 'sha256-fiD7kh5037BjA0vW6A2El0XArkK+4S5iTBjJB43BNYo='
 
   [mod.'github.com/ncruces/go-strftime']
-    version = 'v1.1.0'
-    hash = 'sha256-Q8VG+Tvb9/dr6p/wLbHwe4Myk8e+dtbVSlgoCfE6t3M='
+    version = 'v1.2.2'
+    hash = 'sha256-sHyqdy3/GZOmFW6/NGd4MB9MAgvzIib7iyXNt77jjqk='
 
   [mod.'github.com/pmezard/go-difflib']
     version = 'v1.0.0'
@@ -78,36 +78,36 @@ schema = 3
     hash = 'sha256-4koi7kfuZtY+wJQuBTo75KAsU+4QqdiTQVldhgukmww='
 
   [mod.'github.com/taybart/midnight']
-    version = 'v0.0.0-20261204214804-adf14951e8f0'
-    hash = 'sha256-V2PC+qQjFtluLBECSks733qARGqKwPmtZT2nCwh3p4g='
+    version = 'v0.0.0-20261205180126-7291deea1ffc'
+    hash = 'sha256-s58jkzm0NdSG1DoZNkk6yW3VHYjYlPRwgqCRu/PLibk='
 
   [mod.'github.com/zclconf/go-cty']
-    version = 'v1.19.0'
-    hash = 'sha256-ouk+sVYv5bdDCHjC7k6AgrXiUg1OCtXbdg1209Q3VKE='
+    version = 'v1.20.1'
+    hash = 'sha256-7cohOLYMmEeiWy/4xe0X9z6Fubk561RsGi7lmuIA8wI='
 
   [mod.'golang.org/x/mod']
-    version = 'v0.42.0'
-    hash = 'sha256-jgjKlIzteE99u8/TbuZTk4cLAwDOVZePXaRwqEpYvPk='
+    version = 'v0.44.0'
+    hash = 'sha256-uaqH7warEQKDOl9zycDJTLOQs4nqztgr9ggoGIgWPrA='
 
   [mod.'golang.org/x/sync']
-    version = 'v0.24.0'
-    hash = 'sha256-gViyLpsZFBKTEUtK6Li3m6plz5J/VCAcpTLymQVRpj4='
+    version = 'v0.25.0'
+    hash = 'sha256-exsN7AZ9kxJ+V5TK5XewgUVKAu3L0FqmNe95mlPMMSI='
 
   [mod.'golang.org/x/sys']
-    version = 'v0.49.0'
-    hash = 'sha256-/1S3yy3in72ygZT1CKymvOzJZqCMYiGSqZDfvSyB3LI='
+    version = 'v0.51.0'
+    hash = 'sha256-VwpekRCcFYNHyIV2SEU1sy4ws1DkDI19wj2zzkee6Sc='
 
   [mod.'golang.org/x/term']
-    version = 'v0.47.0'
-    hash = 'sha256-XtEeyv5y3g9nWfzB7vevm5KwNR8hW+LVsBNEectqIhA='
+    version = 'v0.49.0'
+    hash = 'sha256-sLscY2+h/ovYG5AyZ3XvIsCSIOEfpn4xAf3tOF+V0dc='
 
   [mod.'golang.org/x/text']
-    version = 'v0.43.0'
-    hash = 'sha256-gykmMKFe61Tc4tblLPd3IyMKCqL0MSTQpgb6yE5EnDA='
+    version = 'v0.45.0'
+    hash = 'sha256-1HiaqQf9eLU4JZdFzwtRaMQXLYOp4aDmBu6r14ZUSZ4='
 
   [mod.'golang.org/x/tools']
-    version = 'v0.52.0'
-    hash = 'sha256-keFn6eH6Oa54T4r9msvMw1q4wqJ2yRadGTb/TbPvmXI='
+    version = 'v0.54.0'
+    hash = 'sha256-+Dp2e+MXp5gJr1DIX4wZZaXnNx+44s+1h/Gs0y3qX/0='
 
   [mod.'gopkg.in/check.v1']
     version = 'v1.0.0-20201130134442-10cb98267c6c'
@@ -118,16 +118,16 @@ schema = 3
     hash = 'sha256-FqL9TKYJ0XkNwJFnq9j0VvJ5ZUU1RvH/52h/f5bkYAU='
 
   [mod.'modernc.org/libc']
-    version = 'v1.80.1'
-    hash = 'sha256-38Z2O6/kb7YAHVAxKfdLT/P+cJVngwpxmwWtfbO/ges='
+    version = 'v1.83.3'
+    hash = 'sha256-t1C9v9lT0FdLbdKR95nlC69IWyevXsxoZM7eYzzHsVY='
 
   [mod.'modernc.org/mathutil']
     version = 'v1.7.1'
     hash = 'sha256-COZ5rF2GhQVR1r6a0DanJ8qwQ94JSKdQxTMWrDzE0Cc='
 
   [mod.'modernc.org/memory']
-    version = 'v1.12.1'
-    hash = 'sha256-Y/kW9/A5uF+Y66kDbxrh4muFgE3CEee6YzSl2FMPcRg='
+    version = 'v1.13.2'
+    hash = 'sha256-jGJgK96fJvpMGqTI1oFbDzXqWD3+YsKX6cqG0nG/YlU='
 
   [mod.'modernc.org/sqlite']
     version = 'v1.64.0'
