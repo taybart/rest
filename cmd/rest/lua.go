@@ -160,6 +160,7 @@ func populateGlobalObject(l *lua.LState, f *rest.Rest, cliBlock file.CLI, cliFla
 		"loop":  l.NewFunction(lDoLoop),
 	})
 	restlua.SetCtx(l, restGlobal, l.NewTable())
+	setSocket(l, f, restGlobal)
 	l.SetGlobal("rest", restGlobal)
 	restlua.SetRequester(l, restGlobal, func(target any, ctx map[string]any) (*restlua.RequestResult, error) {
 		return f.Requester(rclient)(target, ctx)
@@ -246,6 +247,7 @@ func runCLITool(f *rest.Rest, cliBlock file.CLI, cliFlags map[string]string, res
 	}
 	l := restlua.NewState()
 	defer l.Close()
+	defer closeSockets()
 
 	if err := restlua.RegisterModules(l); err != nil {
 		return err

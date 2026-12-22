@@ -654,6 +654,60 @@ socket {
 Interpolation and the template helpers still resolve first, `raw()` only changes how
 the result is encoded. This works the same for `-S run`, `-S <entry>` and the REPL.
 
+`headers` are `"Name: value"` strings (`headers = ["Authorization: Bearer ${env("TOKEN")}"]`).
+
+### Sockets in a `cli` (`rest.socket`)
+
+A [`cli`](#cli-block) can open websockets with `rest.socket()`, and then send whatever it wants on them:
+
+- `rest.socket()` connects to the file's `socket` block (its url, origin, headers, cookies and playbook). The block is read when it's called, so it can use [`ctx`](#ctx), like a token a login set.
+- `rest.socket("ws://host/ws")` connects to a url.
+- `rest.socket({ url, origin, headers = { Name = "value" }, print = true })`: without `url`, it's the socket block with these options. With `print = true`, messages are printed as they arrive (like `rest -S`), instead of being kept for `recv`.
+
+It returns the socket, or `nil` and an error if it can't connect. The socket has:
+
+- `ws:send(payload)` sends a string as is, or a table as json.
+- `ws:run(entry)` sends a playbook entry, and `ws:run()` sends the block's `run` order (with its delay).
+- `ws:recv([timeout])` returns the next message as a string (`json.decode` it if you need to), waiting up to `timeout` seconds, or forever without one. If nothing arrived it returns `nil, "timeout"`, and if the connection closed, `nil` and why (`"closed: 4000 done"`). Messages that arrived before it closed are still returned first.
+- `ws:close()`. Sockets that are still open are closed when the `cli` ends.
+
+`send` and `run` return `true`, or `nil` and an error (for example `"closed: 1006 ..."`, or a playbook entry that doesn't exist).
+
+```hcl
+request "login" {
+  url    = "https://host/login"
+  method = "POST"
+  after  = <<MN
+    rest.ctx.token = json.decode(rest.res.body).token
+  MN
+}
+
+socket {
+  url     = "wss://host/ws"
+  headers = ["Authorization: Bearer ${ctx.token}"]
+  playbook = {
+    sub = { msg = "sub", channel = "#general" }
+  }
+}
+
+cli {
+  fn = <<MN
+    rest.label("login")
+    ws = assert(rest.socket({ print = true }))
+    ws:run("sub")
+    rest.loop()
+  MN
+  # each line is sent as is, or a playbook entry with "!name"
+  loop = <<MN
+    if input == "quit" { break }
+    local entry = input:match("^!(.+)$")
+    local ok, err
+    if entry { ok, err = ws:run(entry) } else { ok, err = ws:send(input) }
+    if !ok { print(err) }
+  MN
+}
+```
+
 ## Export to a different language
 
 Requests can be exported as code snippets using the cli. Use `-l`/`-b` to export a single request, otherwise every request in the file is exported in order. Like running a file, requests marked `skip = true` (or imported with `skip_imported`) are left out, and asking for one with `-l`/`-b` is an error.

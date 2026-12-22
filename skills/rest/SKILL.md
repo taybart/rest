@@ -276,6 +276,8 @@ socket {
 }
 ```
 
+`headers = ["Name: value"]` (strings, not a map). In a `cli`, `local ws, err = rest.socket()` connects to the socket block (read when called, so `${ctx.token}` from a login works), `rest.socket("ws://...")` to a url, or `rest.socket({ url, origin, headers = { Name = "v" }, print = true })` (`print` prints messages as they arrive instead of keeping them for `recv`). Then `ws:send(string | table)` (tables as json), `ws:run("entry")` / `ws:run()` (playbook entry / run order), `ws:recv([seconds])` (next message as a string; `nil, "timeout"` or `nil, "closed: <code> <reason>"`), `ws:close()`. `send`/`run` return `true` or `nil, err`. See "Sockets in a cli" in `references/CLIENT.md`.
+
 ---
 
 ## Mock & Dev Server (`server` Block)

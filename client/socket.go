@@ -2,7 +2,6 @@ package client
 
 import (
 	"fmt"
-	"net/http"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -12,18 +11,9 @@ import (
 
 func (c *Client) DoSocket(socketArg string, s request.Socket) error {
 
-	dialer, action, err := s.Build(socketArg, c.Config)
-	if err != nil {
-		return err
-	}
-	headers := http.Header{
-		"User-Agent": []string{c.Config.UserAgent},
-	}
-	if s.Origin != "" {
-		headers.Set("Origin", s.Origin)
-	}
-
-	c.ws, _, err = dialer.Dial(s.U.String(), headers)
+	var action request.SocketAction
+	var err error
+	c.ws, action, err = c.dialSocket(s, socketArg)
 	if err != nil {
 		log.Fatal("Failed to connect:", err)
 	}
@@ -39,7 +29,7 @@ func (c *Client) DoSocket(socketArg string, s request.Socket) error {
 
 	// populate delay if available
 	var delay time.Duration
-	if s.Run.Delay != "" {
+	if s.Run != nil && s.Run.Delay != "" {
 		var err error
 		delay, err = time.ParseDuration(s.Run.Delay)
 		if err != nil {

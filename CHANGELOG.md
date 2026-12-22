@@ -23,6 +23,12 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
   markup element (as html) to every connection subscribed to a topic, from any
   of the server's scripts, and returns how many that was. See "Websockets" in
   doc/SERVER.md.
+- **`rest.socket()` in a `cli`** connects to the file's `socket` block (or a
+  url) and returns the socket: `ws:send(payload)` sends a string or table (as
+  json), `ws:run(entry)` a playbook entry (`ws:run()` the run order),
+  `ws:recv([timeout])` returns the next message, and `ws:close()`. With
+  `print = true`, messages are printed as they arrive instead. See "Sockets in
+  a cli" in doc/CLIENT.md.
 
 ### Breaking changes
 
@@ -40,6 +46,10 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
   skipped, so auth middleware on one did nothing.
 - **A table that contains itself** is an error when it's passed to a request
   block, instead of crashing rest.
+- **The `socket` block's `headers` are sent.** They were ignored. Each is a
+  `"Name: value"` string.
+- **`rest -S <entry>` and the socket REPL work without a `run` order.** They
+  crashed.
 
 ## [v0.13.2](https://github.com/taybart/rest/releases/tag/v0.13.2) - 2026-12-14
 

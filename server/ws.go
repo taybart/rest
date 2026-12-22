@@ -431,8 +431,10 @@ func wsOutgoing(l *lua.LState, n int) wsMessage {
 }
 
 // renderFragment renders v if it's a markup element. It's rendered in a
-// session of its own: a plain render() in an interactive page's action would
-// drop the state of the page's components.
+// session of its own: midnight keeps page state for renders inside dispatch,
+// but publish also runs from ws callbacks and handlers sharing a page's kept
+// state, where a plain render() still counts as a render of the mounted page
+// and drops its components' state.
 func renderFragment(l *lua.LState, v lua.LValue) (string, bool, error) {
 	markup, isElement, err := pages.MarkupElement(l, v)
 	if err != nil || !isElement {
