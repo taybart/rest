@@ -58,6 +58,8 @@ github.com/taybart/midnight v0.0.0-20261222051520-b25d23409c41 h1:veoLTGa0GMkbCL
 github.com/taybart/midnight v0.0.0-20261222051520-b25d23409c41/go.mod h1:AgmmCOgFmoDdroV2TJWbmJqKyr57slSi1i6OcmV6h3w=
 github.com/taybart/midnight v0.0.0-20261222054737-4f619a426659 h1:yYrZ0nzCT+mXrX4cv1YMs7GWedAPbQ4Y43wY/pLyVYo=
 github.com/taybart/midnight v0.0.0-20261222054737-4f619a426659/go.mod h1:AgmmCOgFmoDdroV2TJWbmJqKyr57slSi1i6OcmV6h3w=
+github.com/taybart/midnight v0.0.0-20261223062535-8515cfcf6fcf h1:8s5oc9rEg9yTg51s+orLXetuPvmvrlT17CXTdGLtqr4=
+github.com/taybart/midnight v0.0.0-20261223062535-8515cfcf6fcf/go.mod h1:AgmmCOgFmoDdroV2TJWbmJqKyr57slSi1i6OcmV6h3w=
 github.com/zclconf/go-cty v1.20.1 h1:dZONLwdUb4O7Q9GhXgPBhIDBrPxuIhP1JaHy9MXGGJQ=
 github.com/zclconf/go-cty v1.20.1/go.mod h1:12W89jGn3JCOIQi7infWr9m80rOkb5RNYJqXMZcN4c8=
 github.com/zclconf/go-cty-debug v0.0.0-20240509010212-0d6042c53940 h1:4r45xpDWB6ZMSMNJFMOjqrGHynW3DIBuR2H9j0ug+Mo=

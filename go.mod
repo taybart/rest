@@ -11,7 +11,7 @@ require (
 	github.com/stretchr/testify v1.9.0
 	github.com/taybart/args v0.0.11
 	github.com/taybart/log v1.6.9
-	github.com/taybart/midnight v0.0.0-20261222054737-4f619a426659
+	github.com/taybart/midnight v0.0.0-20261223062535-8515cfcf6fcf
 	github.com/zclconf/go-cty v1.20.1
 	golang.org/x/term v0.49.0
 	modernc.org/sqlite v1.64.0

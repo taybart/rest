@@ -154,7 +154,7 @@ func TestHandlerGzip(t *testing.T) {
 		return res, string(body)
 	}
 
-	// a page: rendered (gzipped on the fly), then from the cache (stored gzipped)
+	// a page: rendered, then from the cache (stored gzipped)
 	for i, from := range []string{"render", "cache"} {
 		res, body := rawGet(t, ts.URL+"/page", nil)
 		if res.Header.Get("Content-Encoding") != "gzip" || res.Header.Get("Vary") != "Accept-Encoding" {
@@ -168,6 +168,17 @@ func TestHandlerGzip(t *testing.T) {
 	res, body := plain("/page")
 	if res.Header.Get("Content-Encoding") != "" || !strings.Contains(body, "<p>1 hello world") {
 		t.Fatalf("plain cached page: headers %v, body %.60q", res.Header, body)
+	}
+
+	// what's rendered is compressed once: the response is what's cached
+	_, first := rawGet(t, ts.URL+"/page?first", nil)
+	if _, cached := rawGet(t, ts.URL+"/page?first", nil); !bytes.Equal(first, cached) {
+		t.Error("the first response was compressed separately from the cached one")
+	}
+	// rendered for a client without gzip
+	res, body = plain("/page?plain")
+	if res.Header.Get("Content-Encoding") != "" || !strings.Contains(body, "hello world") {
+		t.Fatalf("plain rendered page: headers %v, body %.60q", res.Header, body)
 	}
 
 	// fn handlers

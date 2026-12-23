@@ -275,7 +275,7 @@ func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.Resp
 			keepPage, err = pages.IsInteractive(l)
 		}
 		if err == nil && cache != nil {
-			cache.store(handler, cacheKey, &mapped, keepPage)
+			cache.store(handler, cacheKey, &mapped, keepPage, acceptsGzip(req))
 		}
 		return mapped, true, err
 	}
@@ -290,7 +290,7 @@ func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.Resp
 		}
 		mapped, err := mapLuaResult(l, l.Get(-1))
 		if err == nil && cache != nil {
-			cache.store(handler, cacheKey, &mapped, false)
+			cache.store(handler, cacheKey, &mapped, false, acceptsGzip(req))
 		}
 		return mapped, true, err
 	}

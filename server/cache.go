@@ -97,8 +97,9 @@ func (c *responseCache) remove(key string) {
 }
 
 // store keeps a handler's response if it can be (and adds Cache-Control to
-// it, so a CDN / proxy in front of rest can cache it too).
-func (c *responseCache) store(h *Handler, key string, res *Response, interactive bool) {
+// it, so a CDN / proxy in front of rest can cache it too). If it's stored gzipped
+// and the client accepts it, res is too, so it's only compressed once.
+func (c *responseCache) store(h *Handler, key string, res *Response, interactive, acceptGzip bool) {
 	if interactive {
 		c.warned.Do(func() {
 			log.Warnf("%s %s: not cached, it's an interactive page (its html is for one visitor)\n", h.Method, h.Path)
@@ -124,6 +125,10 @@ func (c *responseCache) store(h *Handler, key string, res *Response, interactive
 	if worthGzipping(res) {
 		if gz, err := gzipBytes(res.Body); err == nil {
 			stored.res.Body, stored.gzipped = gz, true
+			if acceptGzip {
+				res.Body = gz
+				res.Headers["Content-Encoding"] = "gzip"
+			}
 		}
 	}
 	size := len(stored.res.Body)

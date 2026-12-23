@@ -88,7 +88,7 @@ func (c *Client) Do(r request.Request) (string, map[string]any, error) {
 				return "", nil, err
 			}
 			res.Body = io.NopCloser(bytes.NewReader(body))
-			_, expectErr = c.CheckExpectation(r, res)
+			expectErr = checkExpectation(r, res)
 			res.Body = io.NopCloser(bytes.NewReader(body))
 		}
 		exports, err := r.RunAfterHook(res, c.client.Jar)
@@ -155,7 +155,7 @@ func (c *Client) Run(r request.Request) (*restlua.RequestResult, error) {
 	if r.After != "" {
 		result.Exports, result.Returns, err = r.RunAfterHookReturns(res, c.client.Jar)
 	} else {
-		_, err = c.CheckExpectation(r, res)
+		err = checkExpectation(r, res)
 	}
 	reset()
 	if err != nil {
@@ -164,22 +164,25 @@ func (c *Client) Run(r request.Request) (*restlua.RequestResult, error) {
 	return result, nil
 }
 
+// CheckExpectation checks a request's expect block, and returns a dump of the
+// response.
 func (c *Client) CheckExpectation(r request.Request, res *http.Response) (string, error) {
 	dumped, err := httputil.DumpResponse(res, true)
 	if err != nil {
 		return "", err
 	}
+	return string(dumped), checkExpectation(r, res)
+}
+
+func checkExpectation(r request.Request, res *http.Response) error {
 	var body string
 	if r.Expect != nil && len(r.Expect.Body) != 0 {
 		b, err := io.ReadAll(res.Body)
 		if err != nil {
-			return "", err
+			return err
 		}
 		defer res.Body.Close()
 		body = string(b)
 	}
-	if err := request.CheckExpectation(r.Label, r.Expect, r.ExpectStatus, res.StatusCode, res.Header, body); err != nil {
-		return string(dumped), err
-	}
-	return string(dumped), nil
+	return request.CheckExpectation(r.Label, r.Expect, r.ExpectStatus, res.StatusCode, res.Header, body)
 }
