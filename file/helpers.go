@@ -18,7 +18,7 @@ import (
 	gonanoid "github.com/matoous/go-nanoid/v2"
 	"github.com/taybart/midnight/luagen"
 	restlua "github.com/taybart/rest/lua"
-	"github.com/taybart/rest/nest"
+	"github.com/taybart/rest/pack"
 	"github.com/taybart/rest/request"
 	"github.com/zclconf/go-cty/cty"
 	"github.com/zclconf/go-cty/cty/convert"
@@ -56,7 +56,7 @@ func makeFileReadFunc(seen func(string)) function.Function {
 			pathArg, _ := args[0].Unmark()
 			path := expandHome(pathArg.AsString())
 			seen(path)
-			val, err := nest.ReadFile(path)
+			val, err := pack.ReadFile(path)
 			if err != nil {
 				return cty.StringVal(""), err
 			}

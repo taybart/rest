@@ -39,13 +39,19 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
 - **`sleep` works in every script**, not just a `cli`, and takes fractions
   (`sleep(0.5)`, which didn't wait at all) and durations (`sleep("500ms")`).
 
-- **A server in one file.** `rest -f server.rest -e nest` packs a server, and the
-  files it uses, into `server.nest`, which runs with `rest -s -f server.nest` or
-  `./server.nest`. Nothing is unpacked: its files are read from memory, and what
+- **A server in one file.** `rest -f server.rest -e zzz` packs a server, and the
+  files it uses, into `server.zzz`, which runs with `rest -s -f server.zzz` or
+  `./server.zzz`. Nothing is unpacked: its files are read from memory, and what
   it writes (ex. a sqlite database) goes where it's started. Files it can't
-  tell are used go in `nest { include = [...] }`, and `--list` prints what's in a
-  nest. See "One file" in
+  tell are used go in `pack { include = [...] }`, and `--list` prints what's in
+  one. See "One file" in doc/SERVER.md.
+- **Encrypted env vars in a packed server.** `pack { env = ".env.prod", recipients
+  = ["age1..."] }` packs them encrypted with age, and `REST_AGE_KEY` opens them
+  where it runs. `password = true` makes a password work too. See "One file" in
   doc/SERVER.md.
+- **`corvid = true`** in a `server` block serves the corvid js library, which is
+  built into rest, at `/corvid.js`. Packed servers keep the version they were
+  packed with, and static exports include it. See "Corvid" in doc/SERVER.md.
 
 ### Breaking changes
 

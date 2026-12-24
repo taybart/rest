@@ -20,7 +20,7 @@ import (
 	"github.com/taybart/rest/exports/templates"
 	"github.com/taybart/rest/file"
 	restlua "github.com/taybart/rest/lua"
-	"github.com/taybart/rest/nest"
+	"github.com/taybart/rest/pack"
 	"github.com/taybart/rest/request"
 	"github.com/taybart/rest/server"
 )
@@ -31,25 +31,29 @@ type Rest struct {
 	// Dev serves in dev mode (see server/dev.go)
 	Dev      bool
 	filename string
-	// packed is true for a file from a nest
+	// packed is true for a file from a packed server
 	packed bool
 }
 
 // NewFile parses filename, or for a directory the one .rest file directly in
-// it with a server block (see file.Resolve). A nest's files are used by the
-// whole process from then on (see nest.Use), so only one can be open.
+// it with a server block (see file.Resolve). A packed server's files are used by the
+// whole process from then on (see pack.Use), so only one can be open. Its env vars are
+// set here too, which can need a key (see pack/env.go).
 func NewFile(filename string) (*Rest, error) {
 	filename, err := file.Resolve(filename)
 	if err != nil {
 		return nil, err
 	}
-	packed := filename != "-" && nest.Is(filename)
+	packed := filename != "-" && pack.Is(filename)
 	if packed {
-		n, err := nest.Open(filename)
+		n, err := pack.Open(filename)
 		if err != nil {
 			return nil, err
 		}
-		nest.Use(n)
+		if err := n.UseEnv(); err != nil {
+			return nil, fmt.Errorf("%s: %w", filename, err)
+		}
+		pack.Use(n)
 		filename = n.Entry
 	}
 	parser, err := file.NewParser(filename)
@@ -268,7 +272,7 @@ func (rest *Rest) Server() (*server.Server, error) {
 // serverConfig is the file's server block, w/ its requester (and dev mode)
 func (rest *Rest) serverConfig() (server.Config, error) {
 	if rest.Dev && rest.packed {
-		return server.Config{}, errors.New("--dev is for working on a site, a nest's files don't change")
+		return server.Config{}, errors.New("--dev is for working on a site, a packed server's files don't change")
 	}
 	config, err := rest.Parser.Server()
 	if err != nil {
@@ -356,14 +360,14 @@ func (rest *Rest) ExportTo(w io.Writer, export, label string, block int) error {
 		fmt.Fprintln(w, "openapi")
 		fmt.Fprintln(w, "systemd")
 		fmt.Fprintln(w, "static")
-		fmt.Fprintln(w, "nest")
+		fmt.Fprintln(w, pack.Name)
 		return nil
 	}
-	if export == "nest" {
+	if export == pack.Name {
 		if rest.packed {
-			return errors.New("nest: it's already packed")
+			return errors.New(pack.Name + ": it's already packed")
 		}
-		return exports.ToNest(rest.filename, exports.NestOptions{Log: w})
+		return exports.ToPack(rest.filename, exports.PackOptions{Log: w})
 	}
 	if export == "static" {
 		return rest.ExportStatic(w, "")

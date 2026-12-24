@@ -8,13 +8,13 @@ import (
 	"strings"
 
 	"github.com/hashicorp/hcl/v2/hclsyntax"
-	"github.com/taybart/rest/nest"
+	"github.com/taybart/rest/pack"
 )
 
 // Resolve turns a directory into the one .rest file directly in it with a server
 // block (ex. `rest -s -f /var/www/site.com`). Files in subdirectories (ex.
-// imports) aren't considered. Without one, it's the one nest in it (see the
-// nest package). Anything that isn't a directory is returned
+// imports) aren't considered. Without one, it's the one packed server in it (see
+// the pack package). Anything that isn't a directory is returned
 // as is.
 func Resolve(path string) (string, error) {
 	if path == "" || path == "-" {
@@ -28,7 +28,7 @@ func Resolve(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	found, nests := []string{}, []string{}
+	found, packed := []string{}, []string{}
 	for _, e := range entries {
 		if e.IsDir() {
 			continue
@@ -39,16 +39,16 @@ func Resolve(path string) (string, error) {
 			if hasServerBlock(fp) {
 				found = append(found, fp)
 			}
-		case nest.Ext:
-			if nest.Is(fp) {
-				nests = append(nests, fp)
+		case pack.Ext:
+			if pack.Is(fp) {
+				packed = append(packed, fp)
 			}
 		}
 	}
-	// (a nest next to a server file was packed from it)
+	// (a packed server next to a server file was packed from it)
 	kind := ".rest file with a server block"
-	if len(found) == 0 && len(nests) > 0 {
-		found, kind = nests, nest.Ext+" file"
+	if len(found) == 0 && len(packed) > 0 {
+		found, kind = packed, pack.Ext+" file"
 	}
 	sort.Strings(found)
 	switch len(found) {

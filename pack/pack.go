@@ -1,13 +1,13 @@
-// Package nest is a server in one file: a .rest file and the files it uses,
+// Package pack is a server in one file: a .rest file and the files it uses,
 // which run from memory (nothing is unpacked).
 //
-// It's a zip with a #! line in front, so it can be run (./server.nest), and a
-// manifest (nest.json). Paths in it are relative to the folder it was packed
+// It's a zip with a #! line in front, so it can be run (./server.zzz), and a
+// manifest (pack.json). Paths in it are relative to the folder it was packed
 // from, which is what read(), directory, require and io.open are relative to.
 //
-// Reads look in the nest, then on disk. Writes go to disk, relative to the
+// Reads look in the packed server, then on disk. Writes go to disk, relative to the
 // working directory, which stays where rest was started.
-package nest
+package pack
 
 import (
 	"archive/zip"
@@ -27,18 +27,20 @@ import (
 )
 
 const (
-	// Ext is what packed files are named
-	Ext = ".nest"
+	// Name is what packed servers are called for now: rest -e <Name>, and their
+	// extension. (Everything else is named "pack", so this can change.)
+	Name = "zzz"
+	Ext  = "." + Name
 	// LibDir has the imports from outside of the packed folder
 	LibDir = "_lib"
 
-	manifestName = "nest.json"
+	manifestName = "pack.json"
 	version      = 1
 	shebang      = "#!/usr/bin/env -S rest -s -f\n"
 	zipMagic     = "PK\x03\x04"
 )
 
-// Manifest is nest.json
+// Manifest is pack.json
 type Manifest struct {
 	Version int `json:"version"`
 	// Entry is the packed .rest file to run
@@ -48,18 +50,22 @@ type Manifest struct {
 	Imports map[string]string `json:"imports,omitempty"`
 	// Notes are what packing said about files that aren't in it
 	Notes []string `json:"notes,omitempty"`
+	// Env are encrypted env vars, by name, and EnvKey is a key that opens them,
+	// encrypted w/ a password (see env.go)
+	Env    map[string]string `json:"env,omitempty"`
+	EnvKey string            `json:"env_key,omitempty"`
 }
 
-// Nest is a loaded nest
-type Nest struct {
+// Pack is a loaded packed server
+type Pack struct {
 	Manifest
 	fs *memFS
 }
 
-// Files are the nest's files
-func (n *Nest) Files() fs.FS { return n.fs }
+// Files are the packed server's files
+func (n *Pack) Files() fs.FS { return n.fs }
 
-// Is checks if the file at path is a nest (by its content)
+// Is checks if the file at path is a packed server (by its content)
 func Is(path string) bool {
 	f, err := os.Open(path)
 	if err != nil {
@@ -76,8 +82,8 @@ func Is(path string) bool {
 	return bytes.HasPrefix(head, []byte(zipMagic))
 }
 
-// Open loads the nest at path into memory
-func Open(path string) (*Nest, error) {
+// Open loads the packed server at path into memory
+func Open(path string) (*Pack, error) {
 	n, err := open(path)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
@@ -85,7 +91,7 @@ func Open(path string) (*Nest, error) {
 	return n, nil
 }
 
-func open(path string) (*Nest, error) {
+func open(path string) (*Pack, error) {
 	src, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -94,7 +100,7 @@ func open(path string) (*Nest, error) {
 	if err != nil {
 		return nil, err
 	}
-	n := &Nest{fs: newMemFS()}
+	n := &Pack{fs: newMemFS()}
 	for _, f := range z.File {
 		if f.FileInfo().IsDir() {
 			continue
@@ -115,7 +121,7 @@ func open(path string) (*Nest, error) {
 	}
 	switch {
 	case n.Version == 0:
-		return nil, errors.New("not a nest, it has no " + manifestName)
+		return nil, errors.New("not a packed server, it has no " + manifestName)
 	case n.Version > version:
 		return nil, errors.New("made by a newer version of rest")
 	case n.fs.files[n.Entry] == nil:
@@ -139,7 +145,7 @@ type File struct {
 	ModTime time.Time
 }
 
-// Write packs files, by their path in the nest (m's version is set)
+// Write packs files, by their path in the packed server (m's version is set)
 func Write(w io.Writer, m Manifest, files map[string]File) error {
 	m.Version = version
 	manifest, err := json.MarshalIndent(m, "", "  ")
@@ -147,7 +153,7 @@ func Write(w io.Writer, m Manifest, files map[string]File) error {
 		return err
 	}
 	if _, ok := files[manifestName]; ok {
-		return errors.New(manifestName + " is the nest's own file, it can't be packed")
+		return errors.New(manifestName + " is the packed server's own file, it can't be packed")
 	}
 	if _, err := io.WriteString(w, shebang); err != nil {
 		return err
@@ -178,12 +184,12 @@ func Write(w io.Writer, m Manifest, files map[string]File) error {
 	return z.Close()
 }
 
-var current atomic.Pointer[Nest]
+var current atomic.Pointer[Pack]
 
 // Use makes files come from n before the disk: read(), imports, directory, and
 // what scripts read. It's for the whole process, nil goes back to only the
 // disk.
-func Use(n *Nest) {
+func Use(n *Pack) {
 	current.Store(n)
 	if n == nil {
 		lua.SetFS(nil)
@@ -192,7 +198,7 @@ func Use(n *Nest) {
 	}
 }
 
-// ReadFile is os.ReadFile, w/ the files of the nest in use
+// ReadFile is os.ReadFile, w/ the files of the packed server in use
 func ReadFile(path string) ([]byte, error) {
 	if n := current.Load(); n != nil {
 		if f := n.fs.files[clean(path)]; f != nil {
@@ -202,7 +208,7 @@ func ReadFile(path string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-// Import is where the nest in use has an import from outside of the packed
+// Import is where the packed server in use has an import from outside of the packed
 // folder (ok is false if it doesn't)
 func Import(ref string) (path string, ok bool) {
 	if n := current.Load(); n != nil {
@@ -211,7 +217,7 @@ func Import(ref string) (path string, ok bool) {
 	return path, ok
 }
 
-// Dir is a folder of the nest in use (ok is false if it doesn't have it)
+// Dir is a folder of the packed server in use (ok is false if it doesn't have it)
 func Dir(dir string) (sub fs.FS, ok bool) {
 	n := current.Load()
 	if n == nil {

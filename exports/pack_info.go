@@ -16,18 +16,18 @@ import (
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/taybart/midnight/parse"
 	"github.com/taybart/rest/file"
-	"github.com/taybart/rest/nest"
+	"github.com/taybart/rest/pack"
 )
 
-// envVar is an env var a nest reads
+// envVar is an env var a packed server reads
 type envVar struct{ fallback bool }
 
 var getenvCall = regexp.MustCompile(`\bos\.getenv\s*\(?\s*\\?["']([^"'\\]+)`)
 
-// NestInfo writes what's in the nest at path, and what it needs from where it
-// runs (rest -f x.nest --list). Nothing in it is evaluated or run.
-func NestInfo(w io.Writer, path string) error {
-	n, err := nest.Open(path)
+// PackInfo writes what's in the packed server at path, and what it needs from where it
+// runs (rest -f x.zzz --list). Nothing in it is evaluated or run.
+func PackInfo(w io.Writer, path string) error {
+	n, err := pack.Open(path)
 	if err != nil {
 		return err
 	}
@@ -90,20 +90,31 @@ func NestInfo(w io.Writer, path string) error {
 					fmt.Fprintf(tw, "%s\t%s\n", name, exprText(attr.Expr, f.Bytes))
 				}
 			}
-			routes = nestRoutes(b.Body)
+			routes = packRoutes(b.Body)
 		}
 	}
+	writeEnvInfo(tw, n.Manifest)
 	if len(routes) > 0 {
 		fmt.Fprintf(tw, "\nhandlers\n")
 		for _, r := range routes {
 			fmt.Fprintf(tw, "  %s\n", r)
 		}
 	}
+	for name := range n.Env {
+		if _, ok := env[name]; !ok {
+			env[name] = envVar{} // (ex. read by a computed name)
+		}
+	}
 	if len(env) > 0 {
 		fmt.Fprintf(tw, "\nenv\n")
 		for _, name := range slices.Sorted(maps.Keys(env)) {
 			state := "not set here"
-			if os.Getenv(name) != "" {
+			_, packed := n.Env[name]
+			if _, set := os.LookupEnv(name); packed && set {
+				state = "packed, but set here (which is used)"
+			} else if packed {
+				state = "packed, encrypted"
+			} else if os.Getenv(name) != "" {
 				state = "set here"
 			} else if env[name].fallback {
 				state += ", has a default"
@@ -130,9 +141,9 @@ func NestInfo(w io.Writer, path string) error {
 	return tw.Flush()
 }
 
-// nestRoutes are the server's handlers, w/o the ones dynamic blocks make
+// packRoutes are the server's handlers, w/o the ones dynamic blocks make
 // (that needs evaluating), which are noted instead
-func nestRoutes(server *hclsyntax.Body) []string {
+func packRoutes(server *hclsyntax.Body) []string {
 	var out []string
 	for _, b := range server.Blocks {
 		switch {

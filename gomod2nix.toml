@@ -1,6 +1,14 @@
 schema = 3
 
 [mod]
+  [mod.'filippo.io/age']
+    version = 'v1.4.0'
+    hash = 'sha256-nigbTdhVWlG9Hc6zuMg2Fdxub3AxMul9YIlV1yGhKtA='
+
+  [mod.'filippo.io/hpke']
+    version = 'v0.4.0'
+    hash = 'sha256-xKPT2hMzz/i3xdDK3NKn6FOmfQPxIMgxCOmm8U1heY4='
+
   [mod.'github.com/agext/levenshtein']
     version = 'v1.2.3'
     hash = 'sha256-d1lUB0kToOsPYfRmEh9SO+iVipgmsRs4xQkj1xlY9og='
@@ -84,6 +92,10 @@ schema = 3
   [mod.'github.com/zclconf/go-cty']
     version = 'v1.20.1'
     hash = 'sha256-7cohOLYMmEeiWy/4xe0X9z6Fubk561RsGi7lmuIA8wI='
+
+  [mod.'golang.org/x/crypto']
+    version = 'v0.55.0'
+    hash = 'sha256-99uV/ESeqhaDEwqbXxDpePuwzO0JoEHGhqZXZVHq/H4='
 
   [mod.'golang.org/x/mod']
     version = 'v0.44.0'

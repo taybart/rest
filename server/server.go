@@ -92,13 +92,19 @@ type Export struct {
 	BaseURL string `json:"base_url,omitempty" hcl:"base_url,optional"`
 }
 
-// Nest configures packing the server into one file (rest -e nest, see
-// exports/nest.go).
-type Nest struct {
+// Pack configures packing the server into one file (rest -e zzz, see
+// exports/pack.go).
+type Pack struct {
 	// Include are files to pack that it can't tell the server uses: paths,
 	// folders, or globs (ex. "posts/**"). They aren't evaluated, so they have to
 	// be literals
 	Include []string `hcl:"include,optional"`
+	// Env is a file of env vars to pack, encrypted to Recipients (age public
+	// keys), and w/ a password that's asked for if Password is true. They're
+	// only for packing: running the unpacked file doesn't use them
+	Env        string   `hcl:"env,optional"`
+	Recipients []string `hcl:"recipients,optional"`
+	Password   bool     `hcl:"password,optional"`
 }
 
 // DefaultExportOut is the static export's output dir
@@ -170,8 +176,10 @@ type Config struct {
 	Handlers    []*Handler     `hcl:"handler,block"`
 	Jobs        []*Job         `json:"jobs,omitempty" hcl:"job,block"`
 	SPA         bool           `hcl:"spa,optional"`
-	Export      *Export        `json:"export,omitempty" hcl:"export,block"`
-	Nest        *Nest          `json:"-" hcl:"nest,block"`
+	// Corvid serves the corvid js library at /corvid.js (see corvid.go)
+	Corvid bool    `json:"corvid,omitempty" hcl:"corvid,optional"`
+	Export *Export `json:"export,omitempty" hcl:"export,block"`
+	Pack   *Pack   `json:"-" hcl:"pack,block"`
 	// Dev is dev mode (see dev.go), DevSources the files a change to
 	// restarts it (the rest file, imports, read()'s)
 	Dev        bool     `json:"-"`

@@ -12,33 +12,41 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	lua "github.com/taybart/midnight"
 	"github.com/taybart/midnight/parse"
+	"github.com/taybart/rest/corvid"
 	"github.com/taybart/rest/file"
-	"github.com/taybart/rest/nest"
+	"github.com/taybart/rest/pack"
 	"github.com/zclconf/go-cty/cty"
 )
 
-// Nest export (rest -e nest): a server file and the files it uses, in one file
-// (see the nest package). The files are found by what the server file and its
+// Pack export (rest -e zzz): a server file and the files it uses, in one file
+// (see the pack package). The files are found by what the server file and its
 // scripts reference w/ a literal path, nothing is evaluated or run (so it
 // doesn't need the server's env). What can't be told from that is noted, and
-// packed w/ nest { include = [...] } in the server block.
+// packed w/ pack { include = [...] } in the server block.
 
-// NestOptions configure ToNest.
-type NestOptions struct {
-	// Out is the file to write (default the rest file's name, w/ .nest)
+// PackOptions configure ToPack.
+type PackOptions struct {
+	// Out is the file to write (default the rest file's name, w/ .zzz)
 	Out string
 	// Log gets a line per packed file, and notes on what isn't packed
 	Log io.Writer
+	// AskPassword asks for a password to encrypt env vars w/ (nil if there's
+	// nobody to ask), it's only used w/ pack { password = true }
+	AskPassword func() (string, error)
 }
 
 type packer struct {
 	// packed path -> path on disk
-	files   map[string]string
+	files map[string]string
+	// corvid is true to pack rest's corvid (corvid = true)
+	corvid  bool
+	env     *packEnv
 	imports map[string]string
 	// abs paths that are never packed: tls keys, and the output
 	never map[string]bool
@@ -49,19 +57,19 @@ type packer struct {
 
 type openedFile struct{ at, path string }
 
-// ToNest packs the server in filename
-func ToNest(filename string, opts NestOptions) error {
-	if err := toNest(filename, opts); err != nil {
-		return fmt.Errorf("nest: %w", err)
+// ToPack packs the server in filename
+func ToPack(filename string, opts PackOptions) error {
+	if err := toPack(filename, opts); err != nil {
+		return fmt.Errorf("%s: %w", pack.Name, err)
 	}
 	return nil
 }
 
-func toNest(filename string, opts NestOptions) error {
+func toPack(filename string, opts PackOptions) error {
 	if filename == "" || filename == "-" {
 		return errors.New("needs a file, not stdin")
 	}
-	if nest.Is(filename) {
+	if pack.Is(filename) {
 		return fmt.Errorf("%s is already packed", filename)
 	}
 	entry, err := entryPath(filename)
@@ -71,10 +79,10 @@ func toNest(filename string, opts NestOptions) error {
 	out := opts.Out
 	if out == "" {
 		base := filepath.Base(entry)
-		out = strings.TrimSuffix(base, filepath.Ext(base)) + nest.Ext
+		out = strings.TrimSuffix(base, filepath.Ext(base)) + pack.Ext
 	}
-	if _, err := os.Lstat(out); err == nil && !nest.Is(out) {
-		return fmt.Errorf("%s exists and isn't a nest, not replacing it", out)
+	if _, err := os.Lstat(out); err == nil && !pack.Is(out) {
+		return fmt.Errorf("%s exists and isn't a packed server, not replacing it", out)
 	}
 
 	p := &packer{files: map[string]string{}, imports: map[string]string{}, never: map[string]bool{}}
@@ -82,7 +90,7 @@ func toNest(filename string, opts NestOptions) error {
 	if err := p.server(entry); err != nil {
 		return err
 	}
-	files := make(map[string]nest.File, len(p.files))
+	files := make(map[string]pack.File, len(p.files))
 	for name, path := range p.files {
 		info, err := os.Stat(path)
 		if err != nil {
@@ -92,14 +100,24 @@ func toNest(filename string, opts NestOptions) error {
 		if err != nil {
 			return err
 		}
-		files[name] = nest.File{Data: data, ModTime: info.ModTime()}
+		files[name] = pack.File{Data: data, ModTime: info.ModTime()}
 	}
-	if err := writeNest(out, nest.Manifest{Entry: filepath.ToSlash(entry), Imports: p.imports, Notes: p.notes}, files); err != nil {
+	if p.corvid {
+		// (so it keeps the version it was made with, whatever rest runs it)
+		files[pathpkg.Join(pack.LibDir, corvid.File)] = pack.File{Data: corvid.Gzipped, ModTime: time.Now()}
+	}
+	manifest := pack.Manifest{Entry: filepath.ToSlash(entry), Imports: p.imports, Notes: slices.Clone(p.notes)}
+	if p.env != nil {
+		if err := p.env.encrypt(&manifest, opts); err != nil {
+			return err
+		}
+	}
+	if err := writePack(out, manifest, files); err != nil {
 		return err
 	}
 
 	if opts.Log != nil {
-		for _, name := range slices.Sorted(maps.Keys(p.files)) {
+		for _, name := range slices.Sorted(maps.Keys(files)) {
 			fmt.Fprintf(opts.Log, "packed %s\n", name)
 		}
 		for _, note := range p.notes {
@@ -109,7 +127,7 @@ func toNest(filename string, opts NestOptions) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(opts.Log, "%s: %d files, %s\n", out, len(p.files), size(info.Size()))
+		fmt.Fprintf(opts.Log, "%s: %d files, %s\n", out, len(files), size(info.Size()))
 	}
 	return nil
 }
@@ -132,14 +150,14 @@ func entryPath(filename string) (string, error) {
 	return rel, nil
 }
 
-// writeNest replaces out once it's all written
-func writeNest(out string, m nest.Manifest, files map[string]nest.File) error {
-	tmp, err := os.CreateTemp(filepath.Dir(out), ".nest-*")
+// writePack replaces out once it's all written
+func writePack(out string, m pack.Manifest, files map[string]pack.File) error {
+	tmp, err := os.CreateTemp(filepath.Dir(out), "."+pack.Name+"-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name()) // (it's gone if it was renamed)
-	err = nest.Write(tmp, m, files)
+	err = pack.Write(tmp, m, files)
 	if closeErr := tmp.Close(); err == nil {
 		err = closeErr
 	}
@@ -190,10 +208,23 @@ func (p *packer) server(entry string) error {
 		}
 	}
 
+	if attr := server.Attributes["corvid"]; attr != nil {
+		// (a computed one could be true)
+		v, diags := attr.Expr.Value(nil)
+		p.corvid = diags.HasErrors() || !v.RawEquals(cty.False)
+	}
+
 	// (include first: a file it names is packed even if it looks secret)
 	for _, b := range server.Blocks {
-		if b.Type != "nest" {
+		if b.Type != "pack" {
 			continue
+		}
+		// (before anything's packed: the plaintext env never is)
+		if p.env, err = parsePackEnv(b.Body); err != nil {
+			return err
+		}
+		if p.env != nil {
+			p.skip(p.env.path)
 		}
 		if attr := b.Body.Attributes["include"]; attr != nil {
 			if err := p.include(attr.Expr); err != nil {
@@ -234,7 +265,7 @@ func (p *packer) server(entry string) error {
 	return nil
 }
 
-const useInclude = "pack files it reads w/ nest { include = [...] } in the server block"
+const useInclude = "pack files it reads w/ pack { include = [...] } in the server block"
 
 func parseRest(path string) ([]byte, *hclsyntax.Body, error) {
 	src, err := os.ReadFile(path)
@@ -273,7 +304,25 @@ func literal(expr hcl.Expression) (string, bool) {
 	return v.AsString(), true
 }
 
-// packable is path's name in a nest, if it can be in one: absolute and ~/ paths
+// literalList is a list of strings that don't need evaluating (name and what
+// are for the error)
+func literalList(expr hcl.Expression, name, what string) ([]string, error) {
+	val, diags := expr.Value(nil)
+	if diags.HasErrors() || val.IsNull() || !(val.Type().IsTupleType() || val.Type().IsListType()) {
+		return nil, fmt.Errorf("%s: %s must be a list of %s (it isn't evaluated)", at(expr), name, what)
+	}
+	var out []string
+	for it := val.ElementIterator(); it.Next(); {
+		_, v := it.Element()
+		if v.IsNull() || v.Type() != cty.String {
+			return nil, fmt.Errorf("%s: %s must be a list of %s", at(expr), name, what)
+		}
+		out = append(out, v.AsString())
+	}
+	return out, nil
+}
+
+// packable is path's name in a packed server, if it can be in one: absolute and ~/ paths
 // are the machine's, and ones above the working directory have no place in it
 func packable(path string) (string, bool) {
 	if strings.HasPrefix(path, "~") || !filepath.IsLocal(path) {
@@ -307,7 +356,9 @@ func (p *packer) add(from, path string) {
 		p.note("%s: %s isn't packed (it could have secrets), it has to be where it runs", from, path)
 		return
 	}
-	p.put(name, path)
+	if !p.put(name, path) {
+		p.note("%s: %s isn't packed, it's never packed as is", from, path)
+	}
 }
 
 // put packs a file, and what it references if it's a script. It's false if
@@ -349,9 +400,9 @@ func (p *packer) importFile(imp file.Import) error {
 	}
 	// from outside of the folder: its base name is kept, that's its namespace
 	base := filepath.Base(imp.Path)
-	name := pathpkg.Join(nest.LibDir, base)
+	name := pathpkg.Join(pack.LibDir, base)
 	for i := 2; p.files[name] != "" && p.files[name] != imp.Path; i++ {
-		name = pathpkg.Join(nest.LibDir, fmt.Sprint(i), base)
+		name = pathpkg.Join(pack.LibDir, fmt.Sprint(i), base)
 	}
 	p.put(name, imp.Path)
 	p.imports[imp.Ref] = name
@@ -402,19 +453,14 @@ func (p *packer) directory(dir string) error {
 	})
 }
 
-// include packs nest { include = [...] }: files, folders, and globs (** is any
+// include packs pack { include = [...] }: files, folders, and globs (** is any
 // number of folders)
 func (p *packer) include(expr hcl.Expression) error {
-	val, diags := expr.Value(nil)
-	if diags.HasErrors() || val.IsNull() || !(val.Type().IsTupleType() || val.Type().IsListType()) {
-		return fmt.Errorf("%s: include must be a list of paths (it isn't evaluated)", at(expr))
+	patterns, err := literalList(expr, "include", "paths")
+	if err != nil {
+		return err
 	}
-	for it := val.ElementIterator(); it.Next(); {
-		_, v := it.Element()
-		if v.IsNull() || v.Type() != cty.String {
-			return fmt.Errorf("%s: include must be a list of paths", at(expr))
-		}
-		pattern := v.AsString()
+	for _, pattern := range patterns {
 		name, ok := packable(pattern)
 		if !ok {
 			return fmt.Errorf("%s: include %q isn't in this folder", at(expr), pattern)

@@ -17,7 +17,8 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/taybart/log"
 	"github.com/taybart/midnight/pages"
-	"github.com/taybart/rest/nest"
+	"github.com/taybart/rest/corvid"
+	"github.com/taybart/rest/pack"
 )
 
 func (s *Server) Routes(server *http.Server) {
@@ -40,6 +41,13 @@ func (s *Server) Routes(server *http.Server) {
 	s.states = pages.NewStateStore(s.Config.MaxStates, ttl)
 	if s.dev != nil {
 		s.dev.routes(s.Router)
+	}
+	if s.Config.Corvid {
+		if fn, err := s.corvidHandler(); err == nil {
+			s.Router.HandleFunc("GET "+corvid.Path, fn)
+		} else if s.setupErr == nil {
+			s.setupErr = err
+		}
 	}
 
 	// a directory (or else a server-level proxy) serves anything the handlers
@@ -204,8 +212,8 @@ func (s *Server) HandleQuit(server *http.Server) http.HandlerFunc {
 
 func (s *Server) HandleDir() http.HandlerFunc {
 	var root http.FileSystem
-	if packed, ok := nest.Dir(s.Config.Dir); ok {
-		// only the nest's: the working directory is wherever it was started, a
+	if packed, ok := pack.Dir(s.Config.Dir); ok {
+		// only the packed server's: the working directory is wherever it was started, a
 		// folder there w/ the same name isn't the site's
 		root = http.FS(packed)
 	} else {

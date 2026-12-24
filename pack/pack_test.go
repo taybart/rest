@@ -1,4 +1,4 @@
-package nest
+package pack
 
 import (
 	"bytes"
@@ -16,7 +16,7 @@ func write(t *testing.T, entry string, files map[string]File) string {
 	if err := Write(&buf, Manifest{Entry: entry}, files); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), "x.nest")
+	path := filepath.Join(t.TempDir(), "x.zzz")
 	if err := os.WriteFile(path, buf.Bytes(), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -89,11 +89,11 @@ func TestOpenErrors(t *testing.T) {
 	src, _ := os.ReadFile(bad)
 	os.WriteFile(bad, src[:len(src)/2], 0o644)
 	if _, err := Open(bad); err == nil {
-		t.Error("opened half a nest")
+		t.Error("opened half a packed server")
 	}
 	script := filepath.Join(t.TempDir(), "x.rest")
 	os.WriteFile(script, []byte("#!/usr/bin/env rest\nserver {}"), 0o644)
 	if Is(script) || Is("nope") || Is(t.TempDir()) {
-		t.Error("recognized something else as a nest")
+		t.Error("recognized something else as a packed server")
 	}
 }

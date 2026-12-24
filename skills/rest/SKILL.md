@@ -65,10 +65,12 @@ rest --new my-site
 rest -f . -e static [--out dir]
 
 # pack a server and the files it uses into one file, which runs from memory (writes go to the cwd)
-# (computed paths need nest { include = ["posts/**"] } in the server block; see references/SERVER.md#one-file--e-nest)
-rest -f server.rest -e nest [--out x.nest]
-rest -s -f server.nest   # or ./server.nest
-rest -f server.nest --list  # what's in it: handlers, env vars, files, packing notes
+# (computed paths need pack { include = ["posts/**"] } in the server block; see references/SERVER.md#one-file--e-zzz)
+rest -f server.rest -e zzz [--out x.zzz]
+rest -s -f server.zzz   # or ./server.zzz
+# encrypted env vars: pack { env = ".env.prod", recipients = ["age1..."], password = true } (either or both)
+REST_AGE_KEY=AGE-SECRET-KEY-... ./server.zzz  # w/o the key it asks for the password, or doesn't start
+rest -f server.zzz --list  # what's in it: handlers, env vars, files, packing notes
 ```
 
 ### Server
@@ -297,6 +299,7 @@ server {
   quiet     = false
   # directory = "./public"  # with handlers: serves whatever no handler matches
   # spa       = true
+  # corvid    = true  # serve the built in corvid js library: import { dom } from '/corvid.js'
   # tls       = "./keys/site.com" # expects .key and .crt
   # tailscale = true
 

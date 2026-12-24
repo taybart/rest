@@ -14,7 +14,7 @@ import (
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/gohcl"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
-	"github.com/taybart/rest/nest"
+	"github.com/taybart/rest/pack"
 	"github.com/taybart/rest/request"
 	"github.com/zclconf/go-cty/cty"
 	"github.com/zclconf/go-cty/cty/function"
@@ -209,7 +209,7 @@ func (p *Parser) read(filename string, root *Root) error {
 			return fmt.Errorf("failed to read stdin: %w", err)
 		}
 	} else {
-		src, err = nest.ReadFile(filename)
+		src, err = pack.ReadFile(filename)
 		if err != nil {
 			if os.IsNotExist(err) {
 				return fmt.Errorf("file %s does not exist", filename)

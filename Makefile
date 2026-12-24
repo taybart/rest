@@ -14,6 +14,10 @@ wasm:
 serve-wasm: wasm
 	go run ./cmd/rest -s -d ./web -a localhost:8000
 
+# Update the corvid that's in rest (corvid = true) from a build of ../corvid
+corvid:
+	gzip -9nc ../corvid/dist/bundle/corvid.bundle.js > corvid/corvid.js.gz
+
 # Regenerate gomod2nix.toml after changing go.mod/go.sum
 # (uses nix if installed, otherwise a python equivalent that only needs go)
 nix-lock:
@@ -23,6 +27,6 @@ nix-lock:
 		python3 -I scripts/gomod2nix.py; \
 	fi
 
-.PHONY: rest linux-amd64 wasm serve-wasm nix-lock
+.PHONY: rest linux-amd64 wasm serve-wasm corvid nix-lock
 
 default: rest

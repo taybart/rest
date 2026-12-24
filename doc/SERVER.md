@@ -100,6 +100,8 @@ server {
     directory = "./test"
     # should this be treated as a single page application (ie frontend routing) by returning index.html instead of 404 (default false)
     spa = true
+    # serve the corvid js library at /corvid.js (default false, see Corvid below)
+    corvid = true
     # forward every request no handler matches to another server (see Proxying below)
     # proxy = "localhost:8081"
     # limits for stateful handlers and pages (see Stateful handlers below):
@@ -158,6 +160,23 @@ server {
     }
 }
 ```
+
+### Corvid (`corvid = true`)
+
+`corvid = true` serves [corvid](https://github.com/taybart/corvid), which is built
+into rest, at `/corvid.js` (about 7KB, gzipped):
+
+```html
+<script type="module">
+  import { dom, network } from '/corvid.js'
+</script>
+```
+
+- It's everything except `qr`.
+- It comes before a `corvid.js` in `directory`.
+- The version is the one in the rest that's running, so it can change when rest is
+  updated. A [packed server](#one-file--e-zzz) keeps the one it was packed with.
+- `-e static` writes it to `corvid.js`.
 
 ### Precompressed files
 
@@ -565,20 +584,20 @@ favicon), `dev.sh` (`run -w ... --dev`), a `Makefile` (`make dev`, `make build`,
 `make clean`), and a `.gitignore` for `dist/`. Styles are a css file instead of
 `css()`, so the site works with a strict `Content-Security-Policy`.
 
-### One file (`-e nest`)
+### One file (`-e zzz`)
 
-A server and the files it uses can be packed into one file, a nest, which runs
+A server and the files it uses can be packed into one `.zzz` file, which runs
 anywhere rest is installed:
 
 ```sh
-rest -f server.rest -e nest   # -> server.nest (--out x.nest for another name)
-rest -s -f server.nest        # the same as rest -s -f server.rest
-./server.nest                 # so is this
+rest -f server.rest -e zzz   # -> server.zzz (--out x.zzz for another name)
+rest -s -f server.zzz        # the same as rest -s -f server.rest
+./server.zzz                 # so is this
 ```
 
 Nothing is unpacked, its files are used from memory. Run the export from the
 folder the server is started in: `read()`, `directory`, `require` and `io.open` paths
-are relative to that, and have the same path in the nest.
+are relative to that, and have the same path when packed.
 
 **What's packed** is found from literal paths. The file isn't evaluated, so
 packing doesn't need its env vars:
@@ -586,6 +605,7 @@ packing doesn't need its env vars:
 - the file, its `imports` (`lib:` and `../` ones too), and `read("...")` files
 - modules scripts `require`, and the ones those require
 - everything in `directory`, except `.DS_Store` and `.git`
+- corvid, with [`corvid = true`](#corvid-corvid--true)
 
 Every packed file is printed, with notes on what might be missing. Paths that are
 computed, and files that scripts open with `io`, need `include` (paths, folders,
@@ -593,36 +613,69 @@ or globs, where `**` is any number of folders):
 
 ```hcl
 server {
-  nest {
+  pack {
     include = ["posts/**/*.md"]
   }
 }
 ```
 
-These aren't packed, and have to be where the nest runs: `tls` keys, absolute, `~/`
+These aren't packed, and have to be where it runs: `tls` keys, absolute, `~/`
 and `../` paths (except imports), and `.env` files (unless `include` names one).
-A nest is a zip, so anyone who has it can read what's in it (`unzip -l
-server.nest`).
+It's a zip, so anyone who has it can read what's in it (`unzip -l
+server.zzz`).
 
-`rest -f server.nest --list` (or `./server.nest --list`) prints what's in a nest,
+`rest -f server.zzz --list` (or `./server.zzz --list`) prints what's in it,
 without running it: its address and handlers, the env vars it reads (and if
 they're set here, not their values), its files, and the notes from packing it.
 
 **When it runs:**
 
-- **Reads** look in the nest, then on disk (relative to the working directory).
+- **Reads** look in the packed files, then on disk (relative to the working directory).
 - **Writes** go to disk. `sqlite.open("site.db")` is `site.db` in the folder rest was
-  started in, so data stays there when the nest is replaced. Writing to a
+  started in, so data stays there when the file is replaced. Writing to a
   packed path is an error.
-- `directory` is only served from the nest. A folder with the same name where it's
+- `directory` is only served from the packed files. A folder with the same name where it's
   started isn't.
 - `sqlite.open` and other programs (`io.popen`, `os.execute`) don't see packed files.
 - Packed files stay in memory, so keep big ones (ex. video) out of it.
-- `--dev` doesn't work with a nest.
+- `--dev` doesn't work with a packed server.
+
+**Env vars** can be packed too, encrypted with [age](https://age-encryption.org), so
+the machine it runs on only needs a key:
+
+```hcl
+server {
+  pack {
+    env        = ".env.prod"
+    recipients = ["age1...", "age1..."]  # who can open it (public keys, fine to commit)
+    password   = true                    # and / or a password, asked for when packing
+  }
+}
+```
+
+```sh
+age-keygen -o key.txt                                      # prints the public key
+REST_AGE_KEY="$(grep AGE-SECRET-KEY key.txt)" ./server.zzz
+./server.zzz                                               # w/ password = true, asks for it
+```
+
+- They're only decrypted in memory, before the file is evaluated, and set as env
+  vars: `env("X")` and `os.getenv` have them. Ones that are already set are kept.
+- `REST_AGE_KEY` is used if it's set. Otherwise it asks for the password, if it has
+  one and there's a terminal. Without a key that opens it, it doesn't start.
+- With a password, anyone who gets the file can guess at it for as long as they like.
+  Use a long one, or only `recipients`.
+- Names aren't encrypted (`--list` shows them), and neither is anything else in
+  the file.
+- The env file is `NAME=value` lines, read like a shell would (`source .env`), but
+  `$X` and commands are errors: put a value with a `$` in single quotes. The file
+  itself is never packed.
+- Running the unpacked `.rest` file doesn't use these settings.
+- If a key leaks, change the secrets too: it still opens files packed before.
 
 ### Running as a service
 
-`-f` can be a folder: `rest -s -f /var/www/site.com` serves the one `.rest` file directly in it that has a `server` block. Files in subfolders (ex. imports) don't count, and zero or several matches is an error. A folder without one can have a [nest](#one-file--e-nest) instead, so a site can be deployed as one file.
+`-f` can be a folder: `rest -s -f /var/www/site.com` serves the one `.rest` file directly in it that has a `server` block. Files in subfolders (ex. imports) don't count, and zero or several matches is an error. A folder without one can have a [`.zzz`](#one-file--e-zzz) instead, so a site can be deployed as one file.
 
 `rest -e systemd` writes `rest@.service`, a systemd template unit that works for every site, so it doesn't need a file. With `-f site.com.rest` it also checks that the file has a `server` block and names the site in the install comment. It runs one process per site. `rest@<site>` runs `/usr/local/bin/rest -s -f .` from `/var/www/<site>`. Imports are relative to the rest file, but `read()`, `directory` and `require()` are relative to the working directory, so the whole site folder goes there, named after the site. The export never reads or copies anything else; the install comment uses the `server` block's `name`, or the folder's name. Edit the output if your paths differ.
 
@@ -642,6 +695,16 @@ journalctl -u rest@site.com -f # logs
 ```
 
 The unit runs as a `DynamicUser` with `ProtectHome=yes`, so the binary can't be in a home folder (ex. `/root/go/bin`) and files under `/var/www/site.com` need to be world readable. It restarts on failure. Deploying is copying the folder and running `systemctl restart rest@site.com`. Compressing `directory` files ahead of time (see [Precompressed files](#precompressed-files)) before copying means they aren't compressed per request.
+
+For a packed server with encrypted env vars, give the unit its key with a file only
+root can read:
+
+```sh
+sudo install -m 600 /dev/null /etc/rest-site.com.env   # then put REST_AGE_KEY=AGE-SECRET-KEY-... in it
+sudo systemctl edit rest@site.com
+# [Service]
+# EnvironmentFile=/etc/rest-site.com.env
+```
 
 ### Proxying
 

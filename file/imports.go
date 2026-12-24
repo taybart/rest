@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/hashicorp/hcl/v2"
-	"github.com/taybart/rest/nest"
+	"github.com/taybart/rest/pack"
 	"github.com/zclconf/go-cty/cty"
 )
 
@@ -95,7 +95,7 @@ func importEntry(importer string, v cty.Value) (importSpec, error) {
 	}
 
 	spec.ref = imp
-	if path, ok := nest.Import(imp); ok {
+	if path, ok := pack.Import(imp); ok {
 		spec.path = path
 	} else if name, ok := strings.CutPrefix(imp, libPrefix); ok {
 		path, err := resolveLib(name)
