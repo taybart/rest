@@ -142,7 +142,7 @@ var (
 				Help:  "Export file to specified language (use ls to list)",
 			},
 			"out": {
-				Help: "Output dir for -e static (default the server's export { out }, or dist)",
+				Help: "Output dir for -e static (default the server's export { out }, or dist), or file for -e nest (default <file>.nest)",
 			},
 			"new": {
 				Help: "Make a new static site in this dir: pages in midnight, a dev server (make dev), and a static export (make build)",
@@ -492,6 +492,15 @@ func run() error {
 		}
 	}
 
+	// (before parsing: packing doesn't evaluate the file)
+	if c.Export == "nest" {
+		path, err := file.Resolve(c.File)
+		if err != nil {
+			return err
+		}
+		return exports.ToNest(path, exports.NestOptions{Out: c.Out, Log: os.Stdout})
+	}
+
 	f := preloaded
 	if f == nil {
 		var err error
@@ -505,7 +514,7 @@ func run() error {
 		return f.ExportStatic(os.Stdout, c.Out)
 	}
 	if c.Out != "" {
-		return errors.New("--out is for -e static")
+		return errors.New("--out is for -e static and -e nest")
 	}
 	if c.Export != "" {
 		log.Debugf("exporting file %s to %s\n", c.File, c.Export)

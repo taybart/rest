@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/taybart/rest/nest"
 	"github.com/taybart/rest/server"
 )
 
@@ -165,7 +166,11 @@ func ToStatic(s *server.Server, opts StaticOptions) error {
 	}
 	copied := map[string]bool{}
 	if dirAbs != "" {
-		if err := copyDir(dirAbs, outAbs, copied); err != nil {
+		src, packed := nest.Dir(s.Config.Dir)
+		if !packed {
+			src = os.DirFS(dirAbs)
+		}
+		if err := copyDir(src, outAbs, copied); err != nil {
 			return fmt.Errorf("static: copying %s: %w", s.Config.Dir, err)
 		}
 	}
@@ -251,19 +256,19 @@ func renderStatic(s *server.Server, base string, page StaticPage) ([]byte, error
 // copyDir copies src's files into dst (w/o .DS_Store, or files and dirs
 // starting w/ _, which are dev only by convention), recording each
 // copied file (relative, w/ /'s) in copied
-func copyDir(src, dst string, copied map[string]bool) error {
+func copyDir(src fs.FS, dst string, copied map[string]bool) error {
 	var files []string
-	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(src, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if path == src {
+		if path == "." {
 			return nil
 		}
 		name := d.Name()
 		if name == ".DS_Store" || strings.HasPrefix(name, "_") {
 			if d.IsDir() {
-				return filepath.SkipDir
+				return fs.SkipDir
 			}
 			return nil
 		}
@@ -277,21 +282,20 @@ func copyDir(src, dst string, copied map[string]bool) error {
 	}
 	sort.Strings(files)
 	for _, path := range files {
-		rel, _ := filepath.Rel(src, path)
-		to := filepath.Join(dst, rel)
+		to := filepath.Join(dst, filepath.FromSlash(path))
 		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 			return err
 		}
-		if err := copyFile(path, to); err != nil {
+		if err := copyFile(src, path, to); err != nil {
 			return err
 		}
-		copied[filepath.ToSlash(rel)] = true
+		copied[path] = true
 	}
 	return nil
 }
 
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
+func copyFile(src fs.FS, path, dst string) error {
+	in, err := src.Open(path)
 	if err != nil {
 		return err
 	}

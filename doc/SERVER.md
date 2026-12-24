@@ -565,9 +565,60 @@ favicon), `dev.sh` (`run -w ... --dev`), a `Makefile` (`make dev`, `make build`,
 `make clean`), and a `.gitignore` for `dist/`. Styles are a css file instead of
 `css()`, so the site works with a strict `Content-Security-Policy`.
 
+### One file (`-e nest`)
+
+A server and the files it uses can be packed into one file, a nest, which runs
+anywhere rest is installed:
+
+```sh
+rest -f server.rest -e nest   # -> server.nest (--out x.nest for another name)
+rest -s -f server.nest        # the same as rest -s -f server.rest
+./server.nest                 # so is this
+```
+
+Nothing is unpacked, its files are used from memory. Run the export from the
+folder the server is started in: `read()`, `directory`, `require` and `io.open` paths
+are relative to that, and have the same path in the nest.
+
+**What's packed** is found from literal paths. The file isn't evaluated, so
+packing doesn't need its env vars:
+
+- the file, its `imports` (`lib:` and `../` ones too), and `read("...")` files
+- modules scripts `require`, and the ones those require
+- everything in `directory`, except `.DS_Store` and `.git`
+
+Every packed file is printed, with notes on what might be missing. Paths that are
+computed, and files that scripts open with `io`, need `include` (paths, folders,
+or globs, where `**` is any number of folders):
+
+```hcl
+server {
+  nest {
+    include = ["posts/**/*.md"]
+  }
+}
+```
+
+These aren't packed, and have to be where the nest runs: `tls` keys, absolute, `~/`
+and `../` paths (except imports), and `.env` files (unless `include` names one).
+A nest is a zip, so anyone who has it can read what's in it (`unzip -l
+server.nest`).
+
+**When it runs:**
+
+- **Reads** look in the nest, then on disk (relative to the working directory).
+- **Writes** go to disk. `sqlite.open("site.db")` is `site.db` in the folder rest was
+  started in, so data stays there when the nest is replaced. Writing to a
+  packed path is an error.
+- `directory` is only served from the nest. A folder with the same name where it's
+  started isn't.
+- `sqlite.open` and other programs (`io.popen`, `os.execute`) don't see packed files.
+- Packed files stay in memory, so keep big ones (ex. video) out of it.
+- `--dev` doesn't work with a nest.
+
 ### Running as a service
 
-`-f` can be a folder: `rest -s -f /var/www/site.com` serves the one `.rest` file directly in it that has a `server` block. Files in subfolders (ex. imports) don't count, and zero or several matches is an error.
+`-f` can be a folder: `rest -s -f /var/www/site.com` serves the one `.rest` file directly in it that has a `server` block. Files in subfolders (ex. imports) don't count, and zero or several matches is an error. A folder without one can have a [nest](#one-file--e-nest) instead, so a site can be deployed as one file.
 
 `rest -e systemd` writes `rest@.service`, a systemd template unit that works for every site, so it doesn't need a file. With `-f site.com.rest` it also checks that the file has a `server` block and names the site in the install comment. It runs one process per site. `rest@<site>` runs `/usr/local/bin/rest -s -f .` from `/var/www/<site>`. Imports are relative to the rest file, but `read()`, `directory` and `require()` are relative to the working directory, so the whole site folder goes there, named after the site. The export never reads or copies anything else; the install comment uses the `server` block's `name`, or the folder's name. Edit the output if your paths differ.
 

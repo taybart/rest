@@ -20,6 +20,7 @@ import (
 	"github.com/taybart/rest/exports/templates"
 	"github.com/taybart/rest/file"
 	restlua "github.com/taybart/rest/lua"
+	"github.com/taybart/rest/nest"
 	"github.com/taybart/rest/request"
 	"github.com/taybart/rest/server"
 )
@@ -30,20 +31,34 @@ type Rest struct {
 	// Dev serves in dev mode (see server/dev.go)
 	Dev      bool
 	filename string
+	// packed is true for a file from a nest
+	packed bool
 }
 
 // NewFile parses filename, or for a directory the one .rest file directly in
-// it with a server block (see file.Resolve)
+// it with a server block (see file.Resolve). A nest's files are used by the
+// whole process from then on (see nest.Use), so only one can be open.
 func NewFile(filename string) (*Rest, error) {
 	filename, err := file.Resolve(filename)
 	if err != nil {
 		return nil, err
 	}
+	packed := filename != "-" && nest.Is(filename)
+	if packed {
+		n, err := nest.Open(filename)
+		if err != nil {
+			return nil, err
+		}
+		nest.Use(n)
+		filename = n.Entry
+	}
 	parser, err := file.NewParser(filename)
 	if err != nil {
 		return nil, err
 	}
-	return newRest(filename, parser), nil
+	rest := newRest(filename, parser)
+	rest.packed = packed
+	return rest, nil
 }
 
 // NewSource builds a Rest from in-memory source instead of a file on disk,
@@ -252,6 +267,9 @@ func (rest *Rest) Server() (*server.Server, error) {
 
 // serverConfig is the file's server block, w/ its requester (and dev mode)
 func (rest *Rest) serverConfig() (server.Config, error) {
+	if rest.Dev && rest.packed {
+		return server.Config{}, errors.New("--dev is for working on a site, a nest's files don't change")
+	}
 	config, err := rest.Parser.Server()
 	if err != nil {
 		return config, err
@@ -338,7 +356,14 @@ func (rest *Rest) ExportTo(w io.Writer, export, label string, block int) error {
 		fmt.Fprintln(w, "openapi")
 		fmt.Fprintln(w, "systemd")
 		fmt.Fprintln(w, "static")
+		fmt.Fprintln(w, "nest")
 		return nil
+	}
+	if export == "nest" {
+		if rest.packed {
+			return errors.New("nest: it's already packed")
+		}
+		return exports.ToNest(rest.filename, exports.NestOptions{Log: w})
 	}
 	if export == "static" {
 		return rest.ExportStatic(w, "")

@@ -39,6 +39,13 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
 - **`sleep` works in every script**, not just a `cli`, and takes fractions
   (`sleep(0.5)`, which didn't wait at all) and durations (`sleep("500ms")`).
 
+- **A server in one file.** `rest -f server.rest -e nest` packs a server, and the
+  files it uses, into `server.nest`, which runs with `rest -s -f server.nest` or
+  `./server.nest`. Nothing is unpacked: its files are read from memory, and what
+  it writes (ex. a sqlite database) goes where it's started. Files it can't
+  tell are used go in `nest { include = [...] }`. See "One file" in
+  doc/SERVER.md.
+
 ### Breaking changes
 
 - **`restlua.Requester` takes a context** as its first argument, and
@@ -61,6 +68,8 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
   skipped, so auth middleware on one did nothing.
 - **A table that contains itself** is an error when it's passed to a request
   block, instead of crashing rest.
+- **`spa` servers send files that are asked for with a query** (ex. `app.js?v=2`).
+  They got `index.html`.
 - **The `socket` block's `headers` are sent.** They were ignored. Each is a
   `"Name: value"` string.
 - **`rest -S <entry>` and the socket REPL work without a `run` order.** They

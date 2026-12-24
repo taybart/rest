@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/hashicorp/hcl/v2"
+	"github.com/taybart/rest/nest"
 	"github.com/zclconf/go-cty/cty"
 )
 
@@ -19,6 +20,8 @@ const libPrefix = "lib:"
 type importSpec struct {
 	// raw is the entry as written, for errors
 	raw string
+	// ref is the path as written
+	ref string
 	// path is the resolved file to read
 	path string
 	// namespace prefixes the import's request labels (namespace::label): the
@@ -91,7 +94,10 @@ func importEntry(importer string, v cty.Value) (importSpec, error) {
 		return spec, fmt.Errorf("imports: %s isn't a path or { alias = path }", v.Type().FriendlyName())
 	}
 
-	if name, ok := strings.CutPrefix(imp, libPrefix); ok {
+	spec.ref = imp
+	if path, ok := nest.Import(imp); ok {
+		spec.path = path
+	} else if name, ok := strings.CutPrefix(imp, libPrefix); ok {
 		path, err := resolveLib(name)
 		if err != nil {
 			return spec, err
@@ -106,6 +112,27 @@ func importEntry(importer string, v cty.Value) (importSpec, error) {
 		spec.namespace = strings.TrimSuffix(base, filepath.Ext(base))
 	}
 	return spec, nil
+}
+
+// Import is one entry of a file's imports
+type Import struct {
+	// Ref is the path as written, Path the file it is
+	Ref, Path string
+	// Lib is true for lib: imports
+	Lib bool
+}
+
+// Imports are the files that a file's imports = [...] (expr, or nil) are
+func Imports(filename string, expr hcl.Expression) ([]Import, error) {
+	specs, err := parseImports(filename, expr)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Import, len(specs))
+	for i, s := range specs {
+		out[i] = Import{Ref: s.ref, Path: s.path, Lib: strings.HasPrefix(s.ref, libPrefix)}
+	}
+	return out, nil
 }
 
 // resolveImport finds an import relative to the file importing it, unless it

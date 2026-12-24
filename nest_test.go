@@ -1,0 +1,358 @@
+package rest_test
+
+import (
+	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/taybart/rest"
+	"github.com/taybart/rest/exports"
+	"github.com/taybart/rest/file"
+	"github.com/taybart/rest/nest"
+)
+
+const nestSite = `
+imports = ["./shared.rest", "../outside.rest", { auth = "lib:work/auth" }]
+
+server {
+  address   = "localhost:0"
+  directory = "public"
+  spa       = true
+
+  handler "GET" "/{$}" {
+    fn = <<-MN
+      local Home = require('pages/home')
+      return <Home/>
+    MN
+  }
+  handler "GET" "/hello" {
+    fn = read("hello.mn")
+  }
+  handler "GET" "/values" {
+    response {
+      status = 200
+      body = {
+        shared  = locals.shared
+        outside = locals.outside
+        auth    = imports.auth.token
+        note    = read("note.txt")
+      }
+    }
+  }
+  handler "GET" "/posts/{slug}" {
+    fn = <<-MN
+      local slug = rest.req:path_value('slug')
+      local f = io.open('posts/' .. slug .. '.md')
+      if f == nil { return { status = 404 } }
+      return { status = 200, body = f:read('*a') }
+    MN
+  }
+  handler "POST" "/count" {
+    fn = <<-MN
+      local db = sqlite.open('site.db')
+      db:exec('create table if not exists n (v integer)')
+      db:exec('insert into n values (1)')
+      return { status = 200, body = tostring(db:query('select count(*) as c from n')[1].c) }
+    MN
+  }
+  nest {
+    include = ["posts/**/*.md"]
+  }
+}
+`
+
+func writeFiles(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for name, src := range files {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// pack packs server.rest in the working directory
+func pack(t *testing.T) (path, log string, err error) {
+	t.Helper()
+	path = filepath.Join(t.TempDir(), "site.nest")
+	var buf bytes.Buffer
+	err = exports.ToNest("server.rest", exports.NestOptions{Out: path, Log: &buf})
+	return path, buf.String(), err
+}
+
+func siteDir(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	lib := filepath.Join(root, "lib")
+	t.Setenv("REST_LIB", lib)
+	t.Cleanup(func() { nest.Use(nil) })
+	writeFiles(t, root, map[string]string{
+		"lib/work/auth.rest":     `locals { token = "lib token" }`,
+		"outside.rest":           `locals { outside = "from outside" }`,
+		"site/server.rest":       nestSite,
+		"site/shared.rest":       `locals { shared = read("shared.txt") }`,
+		"site/shared.txt":        "from shared",
+		"site/note.txt":          "a note",
+		"site/hello.mn":          "return { status = 200, body = require('parts.name') }",
+		"site/parts/name.lua":    "return 'hello from a module'",
+		"site/pages/home.mn":     "local title = require('parts/title')\nreturn () -> <html><body><h1>{title}</h1></body></html>",
+		"site/parts/title.mn":    "return 'home page'",
+		"site/posts/a.md":        "post a",
+		"site/posts/old/b.md":    "post b",
+		"site/posts/draft.txt":   "draft",
+		"site/public/app.js":     "let app",
+		"site/public/index.html": "spa index",
+		"site/unused.txt":        "unused",
+		"site/.env":              "SECRET=1",
+	})
+	t.Chdir(filepath.Join(root, "site"))
+	return root
+}
+
+func responses(t *testing.T, r *rest.Rest) map[string]string {
+	t.Helper()
+	s, err := r.Server()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetupErr(); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(s.Server.Handler)
+	defer ts.Close()
+	out := map[string]string{}
+	for _, path := range []string{"/", "/hello", "/values", "/posts/a", "/posts/old%2Fb", "/posts/nope", "/app.js", "/app.js?v=1", "/spa/route"} {
+		res, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body bytes.Buffer
+		body.ReadFrom(res.Body)
+		res.Body.Close()
+		out[path] = res.Status + " " + res.Header.Get("Last-Modified") + " " + body.String()
+	}
+	return out
+}
+
+// a nest answers like the server it was packed from, w/o its files
+func TestNest(t *testing.T) {
+	root := siteDir(t)
+	path, log, err := pack(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, not := range []string{"unused.txt", ".env", "draft.txt"} {
+		if strings.Contains(log, "packed "+not) || strings.Contains(log, "/"+not) {
+			t.Errorf("%s was packed:\n%s", not, log)
+		}
+	}
+	r, err := rest.NewFile("server.rest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := responses(t, r)
+	for p, sub := range map[string]string{
+		"/": "home page", "/hello": "hello from a module", "/values": "lib token", "/posts/a": "post a",
+		"/posts/old%2Fb": "post b", "/posts/nope": "404", "/app.js": "let app", "/app.js?v=1": "let app", "/spa/route": "spa index",
+	} {
+		if !strings.Contains(want[p], sub) {
+			t.Errorf("unpacked %s: %s", p, want[p])
+		}
+	}
+
+	// somewhere else, w/ the original gone
+	if err := os.Rename(root, root+"-gone"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Rename(root+"-gone", root) })
+	cwd := t.TempDir()
+	t.Chdir(cwd)
+	writeFiles(t, cwd, map[string]string{"public/private.txt": "not the site's"})
+	if r, err = rest.NewFile(path); err != nil {
+		t.Fatal(err)
+	}
+	got := responses(t, r)
+	for p := range want {
+		if got[p] != want[p] {
+			t.Errorf("%s: packed\n%s\nunpacked\n%s", p, got[p], want[p])
+		}
+	}
+
+	s, err := r.Server()
+	if err != nil {
+		t.Fatal(err)
+	}
+	do := func(method, path string) string {
+		w := httptest.NewRecorder()
+		s.Server.Handler.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+		return w.Body.String()
+	}
+	if body := do("GET", "/private.txt"); strings.Contains(body, "not the site's") {
+		t.Error("served a file from where it was started")
+	}
+	// the database is where it was started
+	do("POST", "/count")
+	if body := do("POST", "/count"); body != "2" {
+		t.Errorf("count: %s", body)
+	}
+	if _, err := os.Stat(filepath.Join(cwd, "site.db")); err != nil {
+		t.Error(err)
+	}
+
+	r.Dev = true
+	if _, err := r.Server(); err == nil {
+		t.Error("dev mode works w/ a nest")
+	}
+}
+
+func TestNestNotes(t *testing.T) {
+	siteDir(t)
+	writeFiles(t, ".", map[string]string{"server.rest": `
+server {
+  address = "localhost:0"
+  tls     = "keys/site"
+  directory = "public"
+  handler "GET" "/" {
+    fn = <<-MN
+      local name = 'x'
+      local a = require("parts/{name}")
+      local b = require(name)
+      local c = io.open('note.txt', 'w')
+      local d = io.open('made-later.txt', 'w')
+      local e = require('sqlite')
+    MN
+  }
+  handler "GET" "/a" {
+    fn = "return require(\"parts.name\")"
+  }
+  handler "GET" "/b" {
+    response { body = [read(".env"), read("/etc/hosts"), read(env("X")), read("../outside.rest")] }
+  }
+}
+`, "public/.env": "x", "public/keys.txt": "x", "keys/site.key": "k", "keys/site.crt": "c"})
+	_, log, err := pack(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"packed parts/name.lua\n",
+		"packed public/keys.txt\n",
+		"tls keys aren't packed",
+		"server.rest:9: require() path isn't a literal",
+		"server.rest:10: require() path isn't a literal",
+		"server.rest:11: note.txt isn't packed (it could be written to)",
+		"server.rest:20: .env isn't packed (it could have secrets)",
+		"/etc/hosts isn't packed",
+		"read() path isn't a literal",
+		"../outside.rest isn't packed",
+		"public/.env isn't packed",
+	} {
+		if !strings.Contains(log, want) {
+			t.Errorf("missing %q in\n%s", want, log)
+		}
+	}
+	for _, not := range []string{"made-later", "sqlite", "packed keys/", "packed note.txt"} {
+		if strings.Contains(log, not) {
+			t.Errorf("%q in\n%s", not, log)
+		}
+	}
+}
+
+func TestNestInclude(t *testing.T) {
+	siteDir(t)
+	for include, want := range map[string]string{
+		`["posts"]`:             "packed posts/a.md\npacked posts/draft.txt\npacked posts/old/b.md\npacked server.rest\n",
+		`["posts/*.md"]`:        "packed posts/a.md\npacked server.rest\n",
+		`["*.txt"]`:             "packed note.txt\npacked server.rest\npacked shared.txt\npacked unused.txt\n",
+		`["./.env"]`:            "packed .env\npacked server.rest\n",
+		`["nope/*"]`:            "doesn't match",
+		`["*.env"]`:             "doesn't match",
+		`["../outside.rest"]`:   "isn't in this folder",
+		`[env("HOME")]`:         "isn't evaluated",
+		`["keys/a.key", "x"]`:   "doesn't match",
+		`["posts/", "posts/*"]`: "packed posts/a.md\npacked posts/draft.txt\npacked posts/old/b.md\npacked server.rest\n",
+	} {
+		writeFiles(t, ".", map[string]string{
+			"server.rest": "server {\n address = \"localhost:0\"\n tls = \"keys/a\"\n nest {\n include = " + include + "\n }\n}\n",
+			"keys/a.key":  "k",
+		})
+		_, log, err := pack(t)
+		if err != nil {
+			log = err.Error()
+		}
+		if !strings.Contains(log, want) {
+			t.Errorf("%s:\n%s\nwant %s", include, log, want)
+		}
+	}
+}
+
+func TestNestRefuses(t *testing.T) {
+	siteDir(t)
+	if err := exports.ToNest("server.rest", exports.NestOptions{Out: "note.txt"}); err == nil {
+		t.Error("replaced a file that isn't a nest")
+	}
+	for range 2 { // (a nest can be replaced)
+		if err := exports.ToNest("./server.rest", exports.NestOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if left, _ := filepath.Glob(".nest-*"); len(left) != 0 {
+		t.Errorf("left %v", left)
+	}
+	if err := exports.ToNest("server.nest", exports.NestOptions{}); err == nil {
+		t.Error("packed a nest")
+	}
+	if err := exports.ToNest("shared.rest", exports.NestOptions{}); err == nil {
+		t.Error("packed a file w/o a server")
+	}
+	if err := exports.ToNest("../outside.rest", exports.NestOptions{}); err == nil {
+		t.Error("packed a file from outside")
+	}
+
+	// a folder's server file is used over a nest of it
+	if got, err := file.Resolve("."); err != nil || got != "server.rest" {
+		t.Errorf("Resolve = %q, %v", got, err)
+	}
+	os.Remove("server.rest")
+	if got, err := file.Resolve("."); err != nil || got != "server.nest" {
+		t.Errorf("Resolve = %q, %v", got, err)
+	}
+}
+
+// a static export can be made from a nest too
+func TestNestStatic(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Cleanup(func() { nest.Use(nil) })
+	writeFiles(t, ".", map[string]string{
+		"server.rest": `server {
+  address = "localhost:0"
+  directory = "public"
+  handler "GET" "/{$}" { fn = "return { status = 200, body = 'home' }" }
+}`,
+		"public/css/a.css": "a{}",
+	})
+	path, _, err := pack(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	r, err := rest.NewFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ExportStatic(&bytes.Buffer{}, "dist"); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"dist/index.html": "home", "dist/css/a.css": "a{}"} {
+		if got, _ := os.ReadFile(name); string(got) != want {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}

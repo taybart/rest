@@ -7,13 +7,14 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"github.com/taybart/rest/nest"
 )
 
 // Resolve turns a directory into the one .rest file directly in it with a server
 // block (ex. `rest -s -f /var/www/site.com`). Files in subdirectories (ex.
-// imports) aren't considered. Anything that isn't a directory is returned
+// imports) aren't considered. Without one, it's the one nest in it (see the
+// nest package). Anything that isn't a directory is returned
 // as is.
 func Resolve(path string) (string, error) {
 	if path == "" || path == "-" {
@@ -27,15 +28,27 @@ func Resolve(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	found := []string{}
+	found, nests := []string{}, []string{}
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".rest") {
+		if e.IsDir() {
 			continue
 		}
 		fp := filepath.Join(path, e.Name())
-		if hasServerBlock(fp) {
-			found = append(found, fp)
+		switch filepath.Ext(fp) {
+		case ".rest":
+			if hasServerBlock(fp) {
+				found = append(found, fp)
+			}
+		case nest.Ext:
+			if nest.Is(fp) {
+				nests = append(nests, fp)
+			}
 		}
+	}
+	// (a nest next to a server file was packed from it)
+	kind := ".rest file with a server block"
+	if len(found) == 0 && len(nests) > 0 {
+		found, kind = nests, nest.Ext+" file"
 	}
 	sort.Strings(found)
 	switch len(found) {
@@ -48,8 +61,8 @@ func Resolve(path string) (string, error) {
 		for i, f := range found {
 			names[i] = filepath.Base(f)
 		}
-		return "", fmt.Errorf("more than one .rest file with a server block in %s (%s), pick one with -f",
-			path, strings.Join(names, ", "))
+		return "", fmt.Errorf("more than one %s in %s (%s), pick one with -f",
+			kind, path, strings.Join(names, ", "))
 	}
 }
 
@@ -60,7 +73,7 @@ func hasServerBlock(fp string) bool {
 	if err != nil {
 		return false
 	}
-	f, diags := hclsyntax.ParseConfig(stripShebang(src), fp, hcl.Pos{Line: 1, Column: 1})
+	f, diags := ParseHCL(fp, src)
 	if diags.HasErrors() {
 		return false
 	}

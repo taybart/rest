@@ -30,7 +30,7 @@ const staleAfter = time.Minute
 // A precompressed file is only an alternative to a real one: x.br is used only
 // if x exists, and isn't older than it (by more than staleAfter: a stale x.br
 // is ignored, so a missed rebuild serves the current file, not an old one).
-func servePrecompressed(w http.ResponseWriter, r *http.Request, dir http.Dir) bool {
+func servePrecompressed(w http.ResponseWriter, r *http.Request, dir http.FileSystem) bool {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return false
 	}

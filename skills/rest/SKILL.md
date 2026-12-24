@@ -63,6 +63,11 @@ rest -e systemd  # -f site.rest also checks the file has a server block
 # (handlers w/ path params need export = ["/posts/a", ...]; see references/SERVER.md#static-sites--e-static---new)
 rest --new my-site
 rest -f . -e static [--out dir]
+
+# pack a server and the files it uses into one file, which runs from memory (writes go to the cwd)
+# (computed paths need nest { include = ["posts/**"] } in the server block; see references/SERVER.md#one-file--e-nest)
+rest -f server.rest -e nest [--out x.nest]
+rest -s -f server.nest   # or ./server.nest
 ```
 
 ### Server

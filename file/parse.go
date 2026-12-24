@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/gohcl"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"github.com/taybart/rest/nest"
 	"github.com/taybart/rest/request"
 	"github.com/zclconf/go-cty/cty"
 	"github.com/zclconf/go-cty/cty/function"
@@ -184,6 +185,11 @@ func newParser(filename string, src []byte, diagOut io.Writer) (*Parser, error) 
 	return p, nil
 }
 
+// ParseHCL parses a rest file's source without evaluating anything
+func ParseHCL(filename string, src []byte) (*hcl.File, hcl.Diagnostics) {
+	return hclsyntax.ParseConfig(stripShebang(src), filename, hcl.Pos{Line: 1, Column: 1})
+}
+
 func stripShebang(src []byte) []byte {
 	if len(src) >= 2 && src[0] == '#' && src[1] == '!' {
 		if idx := bytes.IndexByte(src, '\n'); idx != -1 {
@@ -203,7 +209,7 @@ func (p *Parser) read(filename string, root *Root) error {
 			return fmt.Errorf("failed to read stdin: %w", err)
 		}
 	} else {
-		src, err = os.ReadFile(filename)
+		src, err = nest.ReadFile(filename)
 		if err != nil {
 			if os.IsNotExist(err) {
 				return fmt.Errorf("file %s does not exist", filename)

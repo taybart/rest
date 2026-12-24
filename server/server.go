@@ -92,6 +92,15 @@ type Export struct {
 	BaseURL string `json:"base_url,omitempty" hcl:"base_url,optional"`
 }
 
+// Nest configures packing the server into one file (rest -e nest, see
+// exports/nest.go).
+type Nest struct {
+	// Include are files to pack that it can't tell the server uses: paths,
+	// folders, or globs (ex. "posts/**"). They aren't evaluated, so they have to
+	// be literals
+	Include []string `hcl:"include,optional"`
+}
+
 // DefaultExportOut is the static export's output dir
 const DefaultExportOut = "dist"
 
@@ -162,6 +171,7 @@ type Config struct {
 	Jobs        []*Job         `json:"jobs,omitempty" hcl:"job,block"`
 	SPA         bool           `hcl:"spa,optional"`
 	Export      *Export        `json:"export,omitempty" hcl:"export,block"`
+	Nest        *Nest          `json:"-" hcl:"nest,block"`
 	// Dev is dev mode (see dev.go), DevSources the files a change to
 	// restarts it (the rest file, imports, read()'s)
 	Dev        bool     `json:"-"`

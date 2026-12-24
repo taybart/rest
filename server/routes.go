@@ -2,11 +2,13 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httputil"
-	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -15,6 +17,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/taybart/log"
 	"github.com/taybart/midnight/pages"
+	"github.com/taybart/rest/nest"
 )
 
 func (s *Server) Routes(server *http.Server) {
@@ -200,12 +203,19 @@ func (s *Server) HandleQuit(server *http.Server) http.HandlerFunc {
 }
 
 func (s *Server) HandleDir() http.HandlerFunc {
-	d, err := filepath.Abs(s.Config.Dir)
-	if err != nil {
-		log.Fatal(err)
+	var root http.FileSystem
+	if packed, ok := nest.Dir(s.Config.Dir); ok {
+		// only the nest's: the working directory is wherever it was started, a
+		// folder there w/ the same name isn't the site's
+		root = http.FS(packed)
+	} else {
+		d, err := filepath.Abs(s.Config.Dir)
+		if err != nil {
+			log.Fatal(err)
+		}
+		root = http.Dir(d)
 	}
-	root := http.Dir(d)
-	fs := http.FileServer(root)
+	files := http.FileServer(root)
 	return func(w http.ResponseWriter, r *http.Request) {
 		// file downloads can take arbitrarily long, drop the server-wide write deadline
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
@@ -225,13 +235,33 @@ func (s *Server) HandleDir() http.HandlerFunc {
 			return
 		}
 		if s.Config.SPA {
-			if _, err := os.Stat(fmt.Sprintf("%s%s", d, r.URL)); os.IsNotExist(err) {
-				http.ServeFile(w, r, fmt.Sprintf("%s/index.html", d))
+			f, err := root.Open(path.Clean("/" + r.URL.Path))
+			if errors.Is(err, fs.ErrNotExist) {
+				serveIndex(w, r, root)
 				return
 			}
+			if err == nil {
+				f.Close()
+			}
 		}
-		fs.ServeHTTP(w, r)
+		files.ServeHTTP(w, r)
 	}
+}
+
+// serveIndex sends dir's index.html, whatever r asks for
+func serveIndex(w http.ResponseWriter, r *http.Request, dir http.FileSystem) {
+	f, err := dir.Open("/index.html")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	http.ServeContent(w, r, "index.html", info.ModTime(), f)
 }
 
 func (s *Server) HandleEcho() http.HandlerFunc {
