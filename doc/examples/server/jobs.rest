@@ -1,0 +1,28 @@
+# A server that checks something on a schedule:
+#   rest -s -f jobs.rest
+#   curl localhost:18080/status
+request "check" {
+  skip    = true
+  url     = "https://httpbin.org/status/200"
+  timeout = "10s"
+  expect  = 200
+}
+
+server {
+  address = "localhost:18080"
+
+  # runs when the server starts, then every minute
+  job "check httpbin" {
+    every = "1m"
+    fn    = <<-MN
+      local res, err = rest.request('check')
+      kv.set('status', { ok = res != nil, err = err, at = os.date() })
+    MN
+  }
+
+  handler "GET" "/status" {
+    fn = <<-MN
+      return { status = 200, body = json.encode(kv.get('status') || { ok = false, err = 'not checked yet' }) }
+    MN
+  }
+}

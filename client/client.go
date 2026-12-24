@@ -3,7 +3,10 @@ package client
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -55,15 +58,45 @@ func New(config request.Config) (*Client, error) {
 	}, nil
 }
 
+// limits are a request's delay (0 without one), and its timeout or the
+// config's (0 is no limit)
+func (c *Client) limits(r request.Request) (delay, timeout time.Duration, err error) {
+	if r.Delay != "" {
+		if delay, err = time.ParseDuration(r.Delay); err != nil {
+			return 0, 0, err
+		}
+	}
+	if r.Timeout == "" {
+		r.Timeout = c.Config.Timeout
+	}
+	timeout, err = request.ParseTimeout(r.Timeout)
+	return max(delay, 0), timeout, err
+}
+
+// withTimeout is ctx with a timeout, if there is one (0 is no limit)
+func withTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	if timeout <= 0 {
+		return context.WithCancel(ctx)
+	}
+	return context.WithTimeout(ctx, timeout)
+}
+
+// timeoutError says which timeout it was, when err is the request's own
+// (ctx's is the caller's)
+func timeoutError(ctx context.Context, timeout time.Duration, err error) error {
+	if timeout > 0 && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("timed out after %s: %w", timeout, err)
+	}
+	return err
+}
+
 func (c *Client) Do(r request.Request) (string, map[string]any, error) {
 
-	if r.Delay != "" {
-		delay, err := time.ParseDuration(r.Delay)
-		if err != nil {
-			return "", nil, err
-		}
-		time.Sleep(delay)
+	delay, timeout, err := c.limits(r)
+	if err != nil {
+		return "", nil, err
 	}
+	time.Sleep(delay)
 	r.UserAgent = c.Config.UserAgent
 	if c.Out != nil {
 		r.Out = c.Out
@@ -74,9 +107,20 @@ func (c *Client) Do(r request.Request) (string, map[string]any, error) {
 		return "", nil, err
 	}
 
-	res, err := c.client.Do(req)
+	ctx, cancel := withTimeout(context.Background(), timeout)
+	defer cancel()
+	res, err := c.client.Do(req.WithContext(ctx))
 	if err != nil {
-		return "", nil, err
+		return "", nil, timeoutError(context.Background(), timeout, err)
+	}
+	if timeout > 0 {
+		// read it all here, so the timeout is for the response, not the hook
+		body, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil {
+			return "", nil, timeoutError(context.Background(), timeout, err)
+		}
+		res.Body = io.NopCloser(bytes.NewReader(body))
 	}
 	// run lua code if it exists
 	if r.After != "" {
@@ -110,6 +154,15 @@ func (c *Client) Do(r request.Request) (string, map[string]any, error) {
 // a dump, returns the response, and what the after hook exported and
 // returned. It's safe to use concurrently.
 func (c *Client) Run(r request.Request) (*restlua.RequestResult, error) {
+	return c.RunContext(context.Background(), r)
+}
+
+// RunContext is Run, but stops (also the after hook) when ctx is done.
+func (c *Client) RunContext(ctx context.Context, r request.Request) (*restlua.RequestResult, error) {
+	delay, timeout, err := c.limits(r)
+	if err != nil {
+		return nil, err
+	}
 	r.UserAgent = c.Config.UserAgent
 	if c.Out != nil {
 		r.Out = c.Out
@@ -118,15 +171,11 @@ func (c *Client) Run(r request.Request) (*restlua.RequestResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	send := func() (*http.Response, []byte, error) {
-		if r.Delay != "" {
-			delay, err := time.ParseDuration(r.Delay)
-			if err != nil {
-				return nil, nil, err
-			}
-			time.Sleep(delay)
+	send := func(ctx context.Context) (*http.Response, []byte, error) {
+		if err := restlua.Sleep(ctx, delay); err != nil {
+			return nil, nil, err
 		}
-		res, err := c.client.Do(req)
+		res, err := c.client.Do(req.WithContext(ctx))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -134,16 +183,23 @@ func (c *Client) Run(r request.Request) (*restlua.RequestResult, error) {
 		res.Body.Close()
 		return res, body, err
 	}
+	// (the delay isn't part of the timeout)
+	reqTimeout := timeout
+	if timeout > 0 {
+		reqTimeout += delay
+	}
+	reqCtx, cancel := withTimeout(ctx, reqTimeout)
+	defer cancel()
 	var res *http.Response
 	var body []byte
 	var entry *cacheEntry
 	if r.CacheTTL > 0 && c.Cache != nil {
-		res, body, entry, err = c.Cache.get(cacheKey(req, r.Body, c.client.Jar), r.CacheTTL, req, send)
+		res, body, entry, err = c.Cache.get(reqCtx, cacheKey(req, r.Body, c.client.Jar), r.CacheTTL, req, send)
 	} else {
-		res, body, err = send()
+		res, body, err = send(reqCtx)
 	}
 	if err != nil {
-		return nil, err
+		return nil, timeoutError(ctx, timeout, err)
 	}
 	reset := func() { res.Body = io.NopCloser(bytes.NewReader(body)) }
 
@@ -153,7 +209,7 @@ func (c *Client) Run(r request.Request) (*restlua.RequestResult, error) {
 		result.SharedJSON = entry.sharedJSON
 	}
 	if r.After != "" {
-		result.Exports, result.Returns, err = r.RunAfterHookReturns(res, c.client.Jar)
+		result.Exports, result.Returns, err = r.RunAfterHookReturns(ctx, res, c.client.Jar)
 	} else {
 		err = checkExpectation(r, res)
 	}

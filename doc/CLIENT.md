@@ -77,6 +77,8 @@ config {
   default_content_type = true
   # override default parser lua|midnight
   default_language = "lua"
+  # how long a response can take, for requests that don't set their own timeout (default no limit)
+  timeout = "30s"
 }
 ```
 
@@ -186,6 +188,10 @@ request "my request" {
   # when run from lua (rest.request), keep successful responses for this long
   # (see "Running requests from lua")
   # cache = "5m"
+
+  # fail if the whole response (with its body) takes longer than this. Default:
+  # the config block's timeout, or no limit ("0s" is no limit too)
+  timeout = "10s"
 
   # url must include protocol (http(s) for now)
   url = "http://localhost:8080/"
@@ -385,6 +391,9 @@ There are a couple of global libraries available to you:
 
 Additionally there are a few global functions available to you:
 - `copy("value")` - copy a value to the clipboard, if the value is a table it will be marshalled to json
+- `sleep(seconds)` - wait, `seconds` can be a fraction (`sleep(0.5)`) or a duration
+                    (`sleep("500ms")`). (A server drops a response that takes
+                    longer than 15s, so keep it short in handlers.)
 - `fail("message" [, code])` - stop the hook (or `cli` `fn`, or server script) with a clean
                     error, no line of code or traceback like `error("message")` adds.
                     It stops right there, so nothing after it runs. `code` is the
@@ -509,7 +518,7 @@ An example of using more complicated hooks can be found [here](https://github.co
 
 ### Running requests from lua (`rest.request`)
 
-`rest.request(label [, ctx])` (or a block index, `rest.request(0)`) runs a request block from lua: in a `cli` block, and in a server's handlers, pages, middleware, and `setup` (see [SERVER.md](SERVER.md#requests-restrequest)). The values passed in `ctx` are set in `rest.ctx` first, so the block can use them, and it runs like `rest -l` does (`expect`, then the `after` hook, and what the hook sets in `rest.ctx` is set in the caller's too, replacing a value with the same name). It returns the response (like `rest.res`, with `status`, `headers`, `body`, `cookies`, and `:json()`), or `nil` and an error for a network error, a failed `expect`, or `fail()` in the after hook. If the after hook `return`s something, that's returned instead, so a block can post process its response in one place, for everything that uses it (values are copied out of the hook as data: strings, numbers, booleans, and tables; hooks without a `return`, like `lib.*`, return the response). Note that a block with an after hook only checks its `expect` if the hook does (`lib.expected`), like when it's run with `-l`. Blocks with `skip = true` (and skipped imports) can be run this way, so a file can be a library of requests.
+`rest.request(label [, ctx])` (or a block index, `rest.request(0)`) runs a request block from lua: in a `cli` block, and in a server's handlers, pages, middleware, jobs, and `setup` (see [SERVER.md](SERVER.md#requests-restrequest)). The values passed in `ctx` are set in `rest.ctx` first, so the block can use them, and it runs like `rest -l` does (`expect`, then the `after` hook, and what the hook sets in `rest.ctx` is set in the caller's too, replacing a value with the same name). It returns the response (like `rest.res`, with `status`, `headers`, `body`, `cookies`, and `:json()`), or `nil` and an error for a network error, a `timeout`, a failed `expect`, or `fail()` in the after hook. If the after hook `return`s something, that's returned instead, so a block can post process its response in one place, for everything that uses it (values are copied out of the hook as data: strings, numbers, booleans, and tables; hooks without a `return`, like `lib.*`, return the response). Note that a block with an after hook only checks its `expect` if the hook does (`lib.expected`), like when it's run with `-l`. Blocks with `skip = true` (and skipped imports) can be run this way, so a file can be a library of requests.
 
 A block with `cache = "5m"` (any duration) keeps its successful (2xx) responses for that long, when it's run with `rest.request` (running a file, or `-l`, always sends requests). Responses are keyed by everything that's sent (method, url, query, headers, cookies, and body), so `rest.request('item', { id = 1 })` and `{ id = 2 }` are cached separately, and concurrent requests for the same missing response share one request. `expect` and the `after` hook still run every time, on the cached response. A server shares its cache between requests, and keeps up to 1000 responses. A cached response's `:json()` is decoded once and shared by everything that uses it (ex. every page of a server), so it's read-only: changing it is an error (`attempt to modify a read-only table`), copy what you need to change.
 

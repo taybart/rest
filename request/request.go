@@ -44,6 +44,9 @@ type Request struct {
 	ExpectStatus int     `hcl:"expect,optional"`
 	Delay        string  `hcl:"delay,optional"`
 	Skip         bool    `hcl:"skip,optional"`
+	// Timeout is how long the response (with its body) can take (ex. "10s"),
+	// "0s" is no limit. Without it, the config block's is used, if any.
+	Timeout string `hcl:"timeout,optional"`
 	// Cache keeps successful responses for this long (ex. "5m") when the
 	// request is run from lua (rest.request), see client.Cache
 	Cache string `hcl:"cache,optional"`
@@ -127,7 +130,22 @@ func (r *Request) SetDefaults(ctx *hcl.EvalContext) error {
 		}
 		r.CacheTTL = ttl
 	}
+	if _, err := ParseTimeout(r.Timeout); err != nil {
+		return fmt.Errorf("request %s: %w", r.Label, err)
+	}
 	return nil
+}
+
+// ParseTimeout parses a request or config timeout, 0 is no limit
+func ParseTimeout(s string) (time.Duration, error) {
+	if s == "" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil || d < 0 {
+		return 0, fmt.Errorf("timeout must be a duration (ex. \"10s\", \"0s\" for no limit), got %q", s)
+	}
+	return d, nil
 }
 
 func (r Request) String() string {
@@ -237,6 +255,9 @@ func (r *Request) CombineFrom(from Request) {
 	}
 	if r.Cache == "" {
 		r.Cache, r.CacheTTL = from.Cache, from.CacheTTL
+	}
+	if r.Timeout == "" {
+		r.Timeout = from.Timeout
 	}
 }
 

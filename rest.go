@@ -3,6 +3,7 @@ package rest
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -96,7 +97,7 @@ func (rest *Rest) Request(label string) (request.Request, error) {
 // safe to use concurrently. Unlike running a file, skipped requests (ex.
 // imported ones) can be run.
 func (rest *Rest) Requester(c *client.Client) restlua.Requester {
-	return func(target any, exports map[string]any) (*restlua.RequestResult, error) {
+	return func(ctx context.Context, target any, exports map[string]any) (*restlua.RequestResult, error) {
 		var hreq *file.HCLRequest
 		switch t := target.(type) {
 		case string:
@@ -115,7 +116,7 @@ func (rest *Rest) Requester(c *client.Client) restlua.Requester {
 		if err != nil {
 			return nil, err
 		}
-		return c.Run(req)
+		return c.RunContext(ctx, req)
 	}
 }
 

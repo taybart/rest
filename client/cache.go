@@ -2,6 +2,7 @@ package client
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -68,6 +69,9 @@ type flight struct {
 	res   *http.Response
 	body  []byte
 	err   error
+	// how many gets are waiting for it, cancel stops it when none are
+	waiting int
+	cancel  context.CancelFunc
 }
 
 // NewCache makes a cache that keeps up to max responses (DefaultCacheEntries
@@ -123,7 +127,11 @@ func (e *cacheEntry) response(req *http.Request) *http.Response {
 // get returns the response for key, from the cache or from send (which is
 // only called once for concurrent gets of the same key).
 // The entry is nil if the response isn't cached.
-func (c *Cache) get(key string, ttl time.Duration, req *http.Request, send func() (*http.Response, []byte, error)) (*http.Response, []byte, *cacheEntry, error) {
+//
+// Each get only waits until its own ctx is done. The shared request keeps
+// going while anything waits for it, so one caller giving up doesn't fail the
+// others.
+func (c *Cache) get(ctx context.Context, key string, ttl time.Duration, req *http.Request, send func(context.Context) (*http.Response, []byte, error)) (*http.Response, []byte, *cacheEntry, error) {
 	c.mu.Lock()
 	if e, ok := c.entries[key]; ok {
 		if time.Now().Before(e.expires) {
@@ -132,25 +140,44 @@ func (c *Cache) get(key string, ttl time.Duration, req *http.Request, send func(
 		}
 		delete(c.entries, key)
 	}
-	if f, ok := c.inflight[key]; ok {
-		c.mu.Unlock()
-		<-f.done
-		if f.entry != nil {
-			return f.entry.response(req), f.entry.body, f.entry, nil
-		}
-		// not cacheable (ex. a 500): the other request's response, as is
-		if f.err != nil {
-			return nil, nil, nil, f.err
-		}
-		return (&cacheEntry{status: f.res.StatusCode, proto: f.res.Proto, header: f.res.Header, body: f.body}).response(req), f.body, nil, nil
+	f, ok := c.inflight[key]
+	if !ok {
+		flightCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		f = &flight{done: make(chan struct{}), cancel: cancel}
+		c.inflight[key] = f
+		go c.fly(flightCtx, f, key, ttl, send)
 	}
-	f := &flight{done: make(chan struct{})}
-	c.inflight[key] = f
+	f.waiting++
 	c.mu.Unlock()
 
-	f.res, f.body, f.err = send()
+	select {
+	case <-f.done:
+	case <-ctx.Done():
+		c.mu.Lock()
+		if f.waiting--; f.waiting == 0 {
+			// nobody wants it anymore, the next get starts over
+			f.cancel()
+			c.land(key, f)
+		}
+		c.mu.Unlock()
+		return nil, nil, nil, ctx.Err()
+	}
+	if f.entry != nil {
+		return f.entry.response(req), f.entry.body, f.entry, nil
+	}
+	if f.err != nil {
+		return nil, nil, nil, f.err
+	}
+	// not cacheable (ex. a 500): shared by what waited for it, as is
+	return (&cacheEntry{status: f.res.StatusCode, proto: f.res.Proto, header: f.res.Header, body: f.body}).response(req), f.body, nil, nil
+}
+
+// fly sends a flight's request, and caches its response
+func (c *Cache) fly(ctx context.Context, f *flight, key string, ttl time.Duration, send func(context.Context) (*http.Response, []byte, error)) {
+	defer f.cancel()
+	f.res, f.body, f.err = send(ctx)
 	c.mu.Lock()
-	delete(c.inflight, key)
+	c.land(key, f)
 	if f.err == nil && f.res.StatusCode >= 200 && f.res.StatusCode < 300 {
 		f.entry = &cacheEntry{
 			status:  f.res.StatusCode,
@@ -163,7 +190,14 @@ func (c *Cache) get(key string, ttl time.Duration, req *http.Request, send func(
 	}
 	c.mu.Unlock()
 	close(f.done)
-	return f.res, f.body, f.entry, f.err
+}
+
+// land removes a flight (the cache is locked), unless another one already
+// took its place
+func (c *Cache) land(key string, f *flight) {
+	if c.inflight[key] == f {
+		delete(c.inflight, key)
+	}
 }
 
 // store adds an entry (the cache is locked), making room if needed: expired

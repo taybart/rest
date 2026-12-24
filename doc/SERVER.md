@@ -151,6 +151,11 @@ server {
         }
         body = { "custom": "response" }
     }
+    # run a script when the server starts, and then on an interval (see Jobs below)
+    job "check api" {
+        every = "1m"
+        fn    = "assert(rest.request('health'))"
+    }
 }
 ```
 
@@ -375,7 +380,7 @@ See [examples/server/websocket.rest](./examples/server/websocket.rest).
 
 ### Requests (`rest.request`)
 
-Scripts (handlers, pages, middleware, and `setup`) can run the file's `request`
+Scripts (handlers, pages, middleware, jobs, and `setup`) can run the file's `request`
 blocks (including imported ones) with `rest.request(label [, ctx])` (or a
 block index), see [CLIENT.md](CLIENT.md#running-requests-from-lua-restrequest).
 `rest.ctx` is what request blocks see as `ctx`: each request has its own,
@@ -467,6 +472,7 @@ Some things can't be expressed and are approximated or left out, with a comment 
 
 - `__REST_DEV=1` is set before the file is parsed, so `env("__REST_DEV")` in
   the file (and `os.getenv` in pages) can tell
+- `job` blocks don't run (every edit would run them all again)
 - handler `cache` is off (no response cache or `Cache-Control`), `cache` on
   request blocks still works (so outside APIs aren't hit on every reload)
 - files from `directory` are sent with `Cache-Control: no-cache` (unless the
@@ -694,6 +700,36 @@ handler "GET" "/{$}" {
     MN
 }
 ```
+
+### Jobs (`job`)
+
+A `job` block is a script the server runs on its own, when it starts and then on an interval:
+
+```hcl
+server {
+    address = "localhost:18080"
+
+    job "check api" {
+        every   = "1m"
+        timeout = "30s"
+        fn = <<MN
+            local res, err = rest.request("health")
+            kv.set("api", { ok = res != nil, err = err })
+        MN
+    }
+}
+```
+
+- The first run is right away, once `setup` is done and the server is listening. Every restart runs it again, so a job that shouldn't (ex. a daily email) has to keep when it last ran, in `sqlite` for example.
+- `every` is the time between the starts of two runs, counted from when the server started (not aligned to the clock). Without it, the job runs once: for slow startup work that shouldn't hold up the server like `setup` does, or a worker that loops with `sleep`.
+- A job never overlaps itself: if a run is still going when the next one should start, that one is skipped.
+- `timeout` stops a run that takes longer, whatever it's waiting for (a request, `sleep`, sqlite, or a loop). The default is `every`, a job without either has no limit.
+- An error (or `fail()`) is logged, and the job runs again at its next interval. `rest.request` returns its errors, use `assert(rest.request("health"))` to have them logged.
+- Each run has a new lua state, with the same globals as `setup` (`kv`, `sqlite`, `rest.request`, `rest.ws.publish`, ...), and a `rest.ctx` starting from what `setup` set in it. There's no `rest.req`, and what the script returns is ignored.
+- Jobs don't run in dev mode (`--dev`), which restarts for every edit, or for a static export.
+- Stopping rest doesn't wait for a job that's running.
+
+See [examples/server/jobs.rest](./examples/server/jobs.rest).
 
 ### Middleware
 

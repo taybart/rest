@@ -1,6 +1,7 @@
 package restlua
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
@@ -9,9 +10,9 @@ import (
 )
 
 // Requester runs one of the file's request blocks (with its expect and after
-// hook): target is its label (string) or block index (int), and ctx is what the
-// block's hcl sees as `ctx`.
-type Requester func(target any, ctx map[string]any) (*RequestResult, error)
+// hook): target is its label (string) or block index (int), and values is what
+// the block's hcl sees as `ctx`. The request stops when ctx is done.
+type Requester func(ctx context.Context, target any, values map[string]any) (*RequestResult, error)
 
 // RequestResult is a request block's response, and what its after hook
 // set in ctx and returned.
@@ -63,7 +64,7 @@ func SetRequester(l *lua.LState, restTbl *lua.LTable, run Requester) {
 		if err != nil {
 			l.RaiseError("rest.request: %s", err.Error())
 		}
-		result, err := run(target, values)
+		result, err := run(stateCtx(l), target, values)
 		if err != nil {
 			l.Push(lua.LNil)
 			l.Push(lua.LString(fmt.Sprintf("rest.request(%v): %v", target, err)))

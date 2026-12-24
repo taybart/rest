@@ -29,9 +29,20 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
   `ws:recv([timeout])` returns the next message, and `ws:close()`. With
   `print = true`, messages are printed as they arrive instead. See "Sockets in
   a cli" in doc/CLIENT.md.
+- **Jobs.** `job "name" { every = "1m", fn = ... }` in a `server` block runs a
+  script when the server starts, and then on an interval (once, without
+  `every`). A job never overlaps itself, `timeout` (default: `every`) stops a
+  run that's stuck, and errors are logged. See "Jobs" in doc/SERVER.md.
+- **`timeout` on requests**, and in `config` for all of them. It covers the
+  whole response, with its body, and `rest.request` returns `nil, err`. There's
+  no limit by default, like before.
+- **`sleep` works in every script**, not just a `cli`, and takes fractions
+  (`sleep(0.5)`, which didn't wait at all) and durations (`sleep("500ms")`).
 
 ### Breaking changes
 
+- **`restlua.Requester` takes a context** as its first argument, and
+  `Request.RunAfterHookReturns` too (go api only).
 - **`rest.exports` isn't kept between a page's actions, or a `stateful`
   handler's requests.** It's `rest.ctx` now, which is new for every request.
   Keep the value in a local and pass it (`rest.request('items', { token =

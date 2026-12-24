@@ -1,0 +1,108 @@
+package file_test
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/taybart/rest"
+	"github.com/taybart/rest/file"
+)
+
+func TestServerParse(t *testing.T) {
+	// TODO: test all fields
+	rest := parse(t, "../doc/examples/server/basic.rest", 0)
+	config, err := rest.Parser.Server()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.Addr != "localhost:18080" {
+		t.Fatal("expected address localhost:18080, got", config.Addr)
+	}
+	if config.Response.Status != 418 {
+		t.Fatal("expected response statuscode to be", 418, "got", config.Response.Status)
+	}
+	if string(config.Response.Body) != `` {
+		t.Fatal("expected body to be empty got:", string(config.Response.Body))
+	}
+}
+
+func TestServerKVAndSetupParse(t *testing.T) {
+	r, err := rest.NewFile("../doc/examples/server/handler_fns.rest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := r.Parser.Server()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, ok := srv.KV["db"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected db map in server KV, got %#v", srv.KV)
+	}
+	users, ok := db["users"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected users map in db, got %#v", db["users"])
+	}
+	u4, ok := users["4"].(map[string]any)
+	if !ok || u4["name"] != "Frankie Muniz" {
+		t.Fatalf("expected user 4 to be Frankie Muniz, got %#v", users["4"])
+	}
+}
+
+func TestHandlerBrowserCache(t *testing.T) {
+	for browser, want := range map[string]string{
+		"":   "",
+		"5m": "public, max-age=300",
+		"0s": "no-cache",
+		"0":  "no-cache",
+	} {
+		attr := ""
+		if browser != "" {
+			attr = "\n    browser_cache = \"" + browser + "\""
+		}
+		src := "server {\n  address = \"localhost:0\"\n  handler \"GET\" \"/\" {\n    cache = \"2400h\"" + attr + "\n    fn = \"return {}\"\n  }\n}\n"
+		p, err := file.NewParserFromSource("cache.rest", []byte(src), &bytes.Buffer{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := p.Server()
+		if err != nil {
+			t.Fatalf("%q: %v", browser, err)
+		}
+		if got := cfg.Handlers[0].CacheControl; got != want {
+			t.Errorf("browser_cache %q: CacheControl %q, want %q", browser, got, want)
+		}
+	}
+}
+
+func TestHandlerCacheValidation(t *testing.T) {
+	cases := []struct{ handler, want string }{
+		{`handler "GET" "/" { cache = "soon"; fn = "return {}" }`, "cache must be a duration"},
+		{`handler "POST" "/" { cache = "1m"; fn = "return {}" }`, "only works for GET"},
+		{`handler "GET" "/" { cache = "1m"; response { status = 200 } }`, "needs fn or page"},
+		{`handler "GET" "/" { cache = "1m"; stateful = true; fn = "return {}" }`, "stateful"},
+		{`handler "GET" "/" { vary = ["Accept"]; fn = "return {}" }`, "vary needs cache"},
+		{`handler "GET" "/" { browser_cache = "1m"; fn = "return {}" }`, "browser_cache needs cache"},
+		{`handler "GET" "/" { cache = "1m"; browser_cache = "1d"; fn = "return {}" }`, "browser_cache must be a duration"},
+		{`handler "GET" "/" { cache = "90s"; vary = ["Accept"]; fn = "return {}" }`, ""},
+	}
+	for _, c := range cases {
+		handler := strings.Replace(c.handler, "{ ", "{\n", 1)
+		handler = strings.TrimSuffix(handler, " }") + "\n}"
+		src := "server {\n  address = \"localhost:0\"\n  " + strings.ReplaceAll(handler, "; ", "\n") + "\n}\n"
+		p, err := file.NewParserFromSource("cache.rest", []byte(src), &bytes.Buffer{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := p.Server()
+		if c.want == "" {
+			if err != nil || cfg.Handlers[0].CacheTTL != 90*time.Second {
+				t.Errorf("%s: %v %v", c.handler, err, cfg.Handlers)
+			}
+		} else if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: got %v, want %q", c.handler, err, c.want)
+		}
+	}
+}

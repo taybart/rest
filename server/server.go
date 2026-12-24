@@ -157,6 +157,7 @@ type Config struct {
 	KVHCL       hcl.Expression `hcl:"kv,optional"`
 	Middlewares []*Middleware  `hcl:"middleware,block"`
 	Handlers    []*Handler     `hcl:"handler,block"`
+	Jobs        []*Job         `json:"jobs,omitempty" hcl:"job,block"`
 	SPA         bool           `hcl:"spa,optional"`
 	Export      *Export        `json:"export,omitempty" hcl:"export,block"`
 	// Dev is dev mode (see dev.go), DevSources the files a change to
@@ -246,6 +247,7 @@ func (s *Server) Serve() error {
 	if !s.Config.Quiet {
 		log.Infof("%slistening to %s...\n", s.logPrefix(), addr)
 	}
+	defer s.startJobs()()
 	if s.Config.TLS != "" {
 		crt := fmt.Sprintf("%s.crt", s.Config.TLS)
 		key := fmt.Sprintf("%s.key", s.Config.TLS)
@@ -287,6 +289,7 @@ func (s *Server) serveTailscale() error {
 	if !s.Config.Quiet {
 		log.Infof("%slistening to https://%s:%s...\n", s.logPrefix(), ts.Domain, port)
 	}
+	defer s.startJobs()()
 	s.Server.TLSConfig = &tls.Config{GetCertificate: ts.GetCertificate}
 	if err := s.Server.ServeTLS(ln, "", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err

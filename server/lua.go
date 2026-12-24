@@ -110,15 +110,9 @@ func (s *Server) RunLuaSetup() error {
 	l := restlua.NewState()
 	defer l.Close()
 
-	if err := restlua.RegisterModules(l); err != nil {
+	if err := s.setupScript(l, l.NewTable()); err != nil {
 		return err
 	}
-	s.kvCacheLoader(l)
-	rest := l.NewTable()
-	l.SetGlobal("rest", rest)
-	restlua.SetCtx(l, rest, l.NewTable())
-	restlua.SetRequester(l, rest, s.Config.Requester)
-	s.setWS(l, rest)
 	if err := execute(l, s.Config.Setup, s.Config.SetupLang); err != nil {
 		return err
 	}

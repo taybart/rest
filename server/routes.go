@@ -41,7 +41,7 @@ func (s *Server) Routes(server *http.Server) {
 	} else if s.Config.Proxy != nil {
 		fallback = s.logged(s.ProxyHandler(s.Config.Proxy))
 	}
-	if len(s.Config.Handlers) > 0 {
+	if len(s.Config.Handlers) > 0 || len(s.Config.Jobs) > 0 {
 		s.registerHandlerFns(fallback)
 		return
 	}
@@ -50,7 +50,7 @@ func (s *Server) Routes(server *http.Server) {
 		return
 	}
 	// The built in routes are only for a bare (mock) server: a server with
-	// handlers, a directory, or a proxy is a real site, and anyone could stop
+	// handlers, jobs, a directory, or a proxy is a real site, and anyone could stop
 	// it with __quit__. (POST only, so a link preview or a prefetch can't.)
 	s.Router.HandleFunc("POST /__quit__", s.HandleQuit(server))
 	s.Router.HandleFunc("/__ws__", s.HandleWSEcho("*"))

@@ -134,13 +134,6 @@ func checkQuerier(l *lua.LState, method string) querier {
 	return nil
 }
 
-func sqliteCtx(l *lua.LState) context.Context {
-	if ctx := l.Context(); ctx != nil {
-		return ctx
-	}
-	return context.Background()
-}
-
 // sqliteArgs turns the args after the sql into query args: one table is a
 // list of positional args or a map of named ones (:name), otherwise each arg
 // is a positional arg
@@ -201,7 +194,7 @@ func sqliteValue(l *lua.LState, v lua.LValue) any {
 func sqliteExec(l *lua.LState) int {
 	q := checkQuerier(l, "exec")
 	query := l.CheckString(2)
-	res, err := q.ExecContext(sqliteCtx(l), query, sqliteArgs(l, 3)...)
+	res, err := q.ExecContext(stateCtx(l), query, sqliteArgs(l, 3)...)
 	if err != nil {
 		l.RaiseError("sqlite: %v", err)
 		return 0
@@ -221,7 +214,7 @@ func sqliteExec(l *lua.LState) int {
 func queryRows(l *lua.LState, method string, limit int) []*lua.LTable {
 	q := checkQuerier(l, method)
 	query := l.CheckString(2)
-	rows, err := q.QueryContext(sqliteCtx(l), query, sqliteArgs(l, 3)...)
+	rows, err := q.QueryContext(stateCtx(l), query, sqliteArgs(l, 3)...)
 	if err != nil {
 		l.RaiseError("sqlite: %v", err)
 		return nil
@@ -314,7 +307,7 @@ func sqliteTx(l *lua.LState) int {
 		return 0
 	}
 	fn := l.CheckFunction(2)
-	tx, err := db.BeginTx(sqliteCtx(l), nil)
+	tx, err := db.BeginTx(stateCtx(l), nil)
 	if err != nil {
 		l.RaiseError("sqlite: %v", err)
 		return 0

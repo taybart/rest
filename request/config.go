@@ -10,6 +10,8 @@ type Config struct {
 	NoFlags             bool   `hcl:"no_flags,optional"`
 	DefaultContentType  bool   `hcl:"default_content_type,optional"`
 	DefaultLanguage     string `hcl:"default_language,optional"`
+	// Timeout is for requests that don't set their own (see Request.Timeout)
+	Timeout string `hcl:"timeout,optional"`
 }
 
 func DefaultConfig() Config {

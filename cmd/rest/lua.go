@@ -2,12 +2,12 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strings"
-	"time"
 
 	lua "github.com/taybart/midnight"
 	"github.com/taybart/rest"
@@ -162,14 +162,9 @@ func populateGlobalObject(l *lua.LState, f *rest.Rest, cliBlock file.CLI, cliFla
 	restlua.SetCtx(l, restGlobal, l.NewTable())
 	setSocket(l, f, restGlobal)
 	l.SetGlobal("rest", restGlobal)
-	restlua.SetRequester(l, restGlobal, func(target any, ctx map[string]any) (*restlua.RequestResult, error) {
-		return f.Requester(rclient)(target, ctx)
+	restlua.SetRequester(l, restGlobal, func(ctx context.Context, target any, values map[string]any) (*restlua.RequestResult, error) {
+		return f.Requester(rclient)(ctx, target, values)
 	})
-
-	l.SetGlobal("sleep", l.NewFunction(func(l *lua.LState) int {
-		time.Sleep(time.Duration(l.ToInt(1)) * time.Second)
-		return 0
-	}))
 
 	return nil
 }

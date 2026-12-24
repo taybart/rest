@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/taybart/rest"
 	"github.com/taybart/rest/file"
@@ -23,27 +22,6 @@ func parse(t *testing.T, filename string, expectedReqs int) *rest.Rest {
 		t.Fatalf("expected %d request(s), got %d", expectedReqs, len(rest.Requests))
 	}
 	return rest
-}
-
-func TestBasicParse(t *testing.T) {
-	rest := parse(t, "../doc/examples/client/basic.rest", 1)
-
-	basic := request.Request{
-		Label:   "basic",
-		URL:     "http://localhost:18080/__echo__",
-		Method:  "POST",
-		Headers: map[string]string{"Content-Type": "application/json"},
-		Body:    `{"data":"hello world"}`,
-	}
-
-	built, err := rest.Request("basic")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !built.Equal(basic) {
-		t.Fatalf("expected request to match:\n%s\n%s\n", basic, built)
-	}
-
 }
 
 func TestTemplateParse(t *testing.T) {
@@ -122,24 +100,6 @@ func TestSocketRawParse(t *testing.T) {
 	}
 }
 
-func TestServerParse(t *testing.T) {
-	// TODO: test all fields
-	rest := parse(t, "../doc/examples/server/basic.rest", 0)
-	config, err := rest.Parser.Server()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if config.Addr != "localhost:18080" {
-		t.Fatal("expected address localhost:18080, got", config.Addr)
-	}
-	if config.Response.Status != 418 {
-		t.Fatal("expected response statuscode to be", 418, "got", config.Response.Status)
-	}
-	if string(config.Response.Body) != `` {
-		t.Fatal("expected body to be empty got:", string(config.Response.Body))
-	}
-}
-
 func TestShebangParse(t *testing.T) {
 	tmpDir := t.TempDir()
 	filename := filepath.Join(tmpDir, "shebang.rest")
@@ -167,65 +127,6 @@ request "shebang" {
 	}
 	if req.URL != "http://localhost:18080/" {
 		t.Fatalf("unexpected url: %s", req.URL)
-	}
-}
-
-func TestNoFlagsAndCLIParse(t *testing.T) {
-	tmpDir := t.TempDir()
-	filename := filepath.Join(tmpDir, "cli.rest")
-	content := `#!/usr/bin/env rest
-
-config {
-  no_flags = true
-}
-
-cli {
-  flags = {
-    dir = {
-      desc = "Directory"
-      short = "d"
-      default = "/tmp"
-      required = true
-    }
-    restart = {
-      desc = "Restart"
-      short = "r"
-      bool = true
-    }
-  }
-  fn = "print('ok')"
-}
-`
-	if err := os.WriteFile(filename, []byte(content), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	r, err := rest.NewFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !r.Parser.Config.NoFlags {
-		t.Fatal("expected config.no_flags to be true")
-	}
-
-	cli, err := r.Parser.CLI()
-	if err != nil {
-		t.Fatal(err)
-	}
-	dirFlag, ok := cli.Flags["dir"]
-	if !ok {
-		t.Fatal("expected dir flag")
-	}
-	if dirFlag.Short != "d" || dirFlag.Default != "/tmp" || !dirFlag.Required || dirFlag.Desc != "Directory" {
-		t.Fatalf("unexpected dir flag: %+v", dirFlag)
-	}
-
-	restartFlag, ok := cli.Flags["restart"]
-	if !ok {
-		t.Fatal("expected restart flag")
-	}
-	if restartFlag.Short != "r" || !restartFlag.Bool || restartFlag.Desc != "Restart" {
-		t.Fatalf("unexpected restart flag: %+v", restartFlag)
 	}
 }
 
@@ -270,177 +171,6 @@ func TestTryExportsArrayAndTypes(t *testing.T) {
 	}
 	if req.Body != `{"args":["one","two"],"dir":"/custom/dir"}` {
 		t.Fatalf("unexpected exported body: %s", req.Body)
-	}
-}
-
-func TestFormHeaderBodyParse(t *testing.T) {
-	tmpDir := t.TempDir()
-	filename := filepath.Join(tmpDir, "form.rest")
-	content := `request "form_auto" {
-  url = "http://localhost:18080/login"
-  method = "POST"
-  headers = {
-    "Content-Type" = "application/x-www-form-urlencoded"
-  }
-  body = {
-    username = "alice"
-    count    = 2
-    tags     = ["a", "b"]
-  }
-}
-
-request "json_default" {
-  url = "http://localhost:18080/login"
-  method = "POST"
-  body = {
-    username = "alice"
-  }
-}
-`
-	if err := os.WriteFile(filename, []byte(content), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	r, err := rest.NewFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	formReq, err := r.Request("form_auto")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if formReq.Body != "count=2&tags=a&tags=b&username=alice" {
-		t.Fatalf("unexpected form body: %s", formReq.Body)
-	}
-
-	jsonReq, err := r.Request("json_default")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if jsonReq.Body != `{"username":"alice"}` {
-		t.Fatalf("unexpected json body: %s", jsonReq.Body)
-	}
-	if jsonReq.Headers["Content-Type"] != "application/json" {
-		t.Fatalf("expected default Content-Type application/json, got: %q", jsonReq.Headers["Content-Type"])
-	}
-}
-
-func TestDefaultContentTypeConfig(t *testing.T) {
-	tmpDir := t.TempDir()
-	filename := filepath.Join(tmpDir, "no_default_ct.rest")
-	content := `config {
-  default_content_type = false
-}
-
-request "json_no_ct" {
-  url    = "http://localhost:18080/login"
-  method = "POST"
-  body   = {
-    username = "alice"
-  }
-}
-`
-	if err := os.WriteFile(filename, []byte(content), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	r, err := rest.NewFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	req, err := r.Request("json_no_ct")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if req.Body != `{"username":"alice"}` {
-		t.Fatalf("unexpected json body: %s", req.Body)
-	}
-	if _, ok := req.Headers["Content-Type"]; ok {
-		t.Fatalf("expected no Content-Type header when default_content_type = false, got: %v", req.Headers)
-	}
-}
-
-func TestServerKVAndSetupParse(t *testing.T) {
-	r, err := rest.NewFile("../doc/examples/server/handler_fns.rest")
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv, err := r.Parser.Server()
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, ok := srv.KV["db"].(map[string]any)
-	if !ok {
-		t.Fatalf("expected db map in server KV, got %#v", srv.KV)
-	}
-	users, ok := db["users"].(map[string]any)
-	if !ok {
-		t.Fatalf("expected users map in db, got %#v", db["users"])
-	}
-	u4, ok := users["4"].(map[string]any)
-	if !ok || u4["name"] != "Frankie Muniz" {
-		t.Fatalf("expected user 4 to be Frankie Muniz, got %#v", users["4"])
-	}
-}
-
-func TestLibAndHookFuncsParse(t *testing.T) {
-	tmpDir := t.TempDir()
-	filename := filepath.Join(tmpDir, "hooks.rest")
-	content := `request "precanned" {
-  url   = "http://localhost:18080/test"
-  after = lib.dump
-}
-
-request "inspect_fn" {
-  url   = "http://localhost:18080/test"
-  after = lib::inspect_res("id", "name")
-}
-
-request "combined_list" {
-  url   = "http://localhost:18080/test"
-  after = [
-    lib.expected,
-    lib::inspect_res(["id", "name"]),
-    lib::export_res({ user_id = "user.id" }),
-  ]
-}
-`
-	if err := os.WriteFile(filename, []byte(content), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	r, err := rest.NewFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	precanned, err := r.Request("precanned")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if precanned.After != "print(rest.req.dump..'\\n')\nprint(rest.res.dump)" {
-		t.Fatalf("unexpected precanned after: %q", precanned.After)
-	}
-
-	inspectReq, err := r.Request("inspect_fn")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if inspectReq.After != `tools.inspect_res(json.decode('"id"'), json.decode('"name"'))` {
-		t.Fatalf("unexpected inspect_fn after: %q", inspectReq.After)
-	}
-
-	combined, err := r.Request("combined_list")
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantCombined := "tools.expected()\n" +
-		`tools.inspect_res(json.decode('["id","name"]'))` + "\n" +
-		`tools.export_res(json.decode('{"user_id":"user.id"}'))`
-	if combined.After != wantCombined {
-		t.Fatalf("unexpected combined after:\ngot:  %q\nwant: %q", combined.After, wantCombined)
 	}
 }
 
@@ -1047,62 +777,6 @@ func TestRemovedAttributes(t *testing.T) {
 		}
 		if err == nil {
 			t.Errorf("expected an error for:\n%s", src)
-		}
-	}
-}
-
-func TestHandlerBrowserCache(t *testing.T) {
-	for browser, want := range map[string]string{
-		"":   "",
-		"5m": "public, max-age=300",
-		"0s": "no-cache",
-		"0":  "no-cache",
-	} {
-		attr := ""
-		if browser != "" {
-			attr = "\n    browser_cache = \"" + browser + "\""
-		}
-		src := "server {\n  address = \"localhost:0\"\n  handler \"GET\" \"/\" {\n    cache = \"2400h\"" + attr + "\n    fn = \"return {}\"\n  }\n}\n"
-		p, err := file.NewParserFromSource("cache.rest", []byte(src), &bytes.Buffer{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		cfg, err := p.Server()
-		if err != nil {
-			t.Fatalf("%q: %v", browser, err)
-		}
-		if got := cfg.Handlers[0].CacheControl; got != want {
-			t.Errorf("browser_cache %q: CacheControl %q, want %q", browser, got, want)
-		}
-	}
-}
-
-func TestHandlerCacheValidation(t *testing.T) {
-	cases := []struct{ handler, want string }{
-		{`handler "GET" "/" { cache = "soon"; fn = "return {}" }`, "cache must be a duration"},
-		{`handler "POST" "/" { cache = "1m"; fn = "return {}" }`, "only works for GET"},
-		{`handler "GET" "/" { cache = "1m"; response { status = 200 } }`, "needs fn or page"},
-		{`handler "GET" "/" { cache = "1m"; stateful = true; fn = "return {}" }`, "stateful"},
-		{`handler "GET" "/" { vary = ["Accept"]; fn = "return {}" }`, "vary needs cache"},
-		{`handler "GET" "/" { browser_cache = "1m"; fn = "return {}" }`, "browser_cache needs cache"},
-		{`handler "GET" "/" { cache = "1m"; browser_cache = "1d"; fn = "return {}" }`, "browser_cache must be a duration"},
-		{`handler "GET" "/" { cache = "90s"; vary = ["Accept"]; fn = "return {}" }`, ""},
-	}
-	for _, c := range cases {
-		handler := strings.Replace(c.handler, "{ ", "{\n", 1)
-		handler = strings.TrimSuffix(handler, " }") + "\n}"
-		src := "server {\n  address = \"localhost:0\"\n  " + strings.ReplaceAll(handler, "; ", "\n") + "\n}\n"
-		p, err := file.NewParserFromSource("cache.rest", []byte(src), &bytes.Buffer{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		cfg, err := p.Server()
-		if c.want == "" {
-			if err != nil || cfg.Handlers[0].CacheTTL != 90*time.Second {
-				t.Errorf("%s: %v %v", c.handler, err, cfg.Handlers)
-			}
-		} else if err == nil || !strings.Contains(err.Error(), c.want) {
-			t.Errorf("%s: got %v, want %q", c.handler, err, c.want)
 		}
 	}
 }

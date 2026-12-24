@@ -1,6 +1,7 @@
 package request
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httputil"
@@ -135,16 +136,19 @@ func execute(l *lua.LState, code, lang string) ([]any, error) {
 }
 
 func (r *Request) RunAfterHook(res *http.Response, jar http.CookieJar) (map[string]any, error) {
-	exports, _, err := r.RunAfterHookReturns(res, jar)
+	exports, _, err := r.RunAfterHookReturns(context.Background(), res, jar)
 	return exports, err
 }
 
 // RunAfterHookReturns runs the after hook, returning its ctx and what it
-// returned (nil if it didn't return anything).
-func (r *Request) RunAfterHookReturns(res *http.Response, jar http.CookieJar) (map[string]any, []any, error) {
+// returned (nil if it didn't return anything). It's stopped when ctx is done.
+func (r *Request) RunAfterHookReturns(ctx context.Context, res *http.Response, jar http.CookieJar) (map[string]any, []any, error) {
 
 	l := restlua.NewState()
 	defer l.Close()
+	if ctx.Done() != nil { // (scripts are a bit slower with a context)
+		l.SetContext(ctx)
+	}
 	if r.Out != nil {
 		restlua.SetPrint(l, r.Out)
 	}
@@ -160,9 +164,9 @@ func (r *Request) RunAfterHookReturns(res *http.Response, jar http.CookieJar) (m
 	if err != nil {
 		return nil, nil, err
 	}
-	ctx, err := restlua.CtxValues(l)
+	values, err := restlua.CtxValues(l)
 	if err != nil {
 		return nil, nil, err
 	}
-	return ctx, returns, nil
+	return values, returns, nil
 }
