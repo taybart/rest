@@ -50,6 +50,10 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
 - **`rest.ctx` and `rest.exports` are the same table on servers.** An `after`
   hook that sets a value replaces one with the same name that middleware set
   in `rest.ctx`.
+- **An error in a server's `setup` stops it from starting**, and fails
+  `-e static`. It was only logged, and the server ran without what `setup`
+  didn't get to. `--dev` still only logs it. In the go api, `Serve` returns it
+  (and `SetupErr`, for servers that are run through their `Router`).
 
 ### Fixes
 

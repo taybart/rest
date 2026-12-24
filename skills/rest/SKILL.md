@@ -301,7 +301,7 @@ server {
     }
   }
 
-  # Optional one-time startup Lua hook
+  # Optional one-time startup Lua hook (an error stops the server from starting, except w/ --dev)
   setup = <<LUA
     kv.set("boot_token", uuid.newv4())
   LUA

@@ -113,6 +113,9 @@ func StaticFile(path string) string {
 // Every page is rendered before anything is written, so a failing page
 // leaves the last export as it was.
 func ToStatic(s *server.Server, opts StaticOptions) error {
+	if err := s.SetupErr(); err != nil {
+		return fmt.Errorf("static: %w", err)
+	}
 	out := opts.Out
 	if out == "" {
 		out = s.Config.ExportOut()

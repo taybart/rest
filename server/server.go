@@ -125,6 +125,8 @@ type Server struct {
 	kv     map[string]any
 	// what setup set in rest.ctx (read only after kvOnce)
 	setupCtx map[string]any
+	// why setup failed (see SetupErr)
+	setupErr error
 	// lua states of stateful handlers (set up by Routes)
 	states *pages.StateStore
 	// websocket connections, by topic (see ws.go)
@@ -231,8 +233,17 @@ func (s *Server) listen() (ln net.Listener, addr string, err error) {
 	return ln, net.JoinHostPort(host, strconv.Itoa(port)), nil
 }
 
-func (s *Server) Serve() error {
+// SetupErr is the setup script's error. Serve returns it instead of starting,
+// anything that uses Router without Serve has to check it. It's nil in dev
+// mode, which only logs the error.
+func (s *Server) SetupErr() error {
+	return s.setupErr
+}
 
+func (s *Server) Serve() error {
+	if s.setupErr != nil {
+		return s.setupErr
+	}
 	if s.dev != nil {
 		go s.dev.listen()
 	}

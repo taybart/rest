@@ -19,7 +19,13 @@ import (
 
 func (s *Server) Routes(server *http.Server) {
 	if err := s.initKV(); err != nil {
-		log.Error(err)
+		err = fmt.Errorf("%ssetup: %w", s.logPrefix(), err)
+		if s.dev != nil {
+			// (stay up while the script is being edited)
+			log.Error(err)
+		} else {
+			s.setupErr = err
+		}
 	}
 	var ttl time.Duration
 	if s.Config.StateTTL != "" {

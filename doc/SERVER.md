@@ -685,6 +685,8 @@ setup = <<LUA
 LUA
 ```
 
+An error in `setup` (or a failed `assert`, or `fail()`) stops the server from starting, and rest exits with an error. A static export (`-e static`) fails too. With `--dev` it's only logged, so the server stays up while you fix the script.
+
 For data that should outlive the server (or is too big for memory), use `sqlite` (see [SQLite](CLIENT.md#sqlite)). A database is opened once per path and shared by every request, so handlers can just open it:
 
 ```hcl
