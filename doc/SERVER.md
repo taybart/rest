@@ -604,6 +604,10 @@ and `../` paths (except imports), and `.env` files (unless `include` names one).
 A nest is a zip, so anyone who has it can read what's in it (`unzip -l
 server.nest`).
 
+`rest -f server.nest --list` (or `./server.nest --list`) prints what's in a nest,
+without running it: its address and handlers, the env vars it reads (and if
+they're set here, not their values), its files, and the notes from packing it.
+
 **When it runs:**
 
 - **Reads** look in the nest, then on disk (relative to the working directory).

@@ -46,6 +46,8 @@ type Manifest struct {
 	// Imports are where the entry's imports from outside of the packed folder
 	// are, by what's in its imports = [...] (ex. "lib:work/auth")
 	Imports map[string]string `json:"imports,omitempty"`
+	// Notes are what packing said about files that aren't in it
+	Notes []string `json:"notes,omitempty"`
 }
 
 // Nest is a loaded nest
@@ -53,6 +55,9 @@ type Nest struct {
 	Manifest
 	fs *memFS
 }
+
+// Files are the nest's files
+func (n *Nest) Files() fs.FS { return n.fs }
 
 // Is checks if the file at path is a nest (by its content)
 func Is(path string) bool {
@@ -134,9 +139,10 @@ type File struct {
 	ModTime time.Time
 }
 
-// Write packs files, by their path in the nest
-func Write(w io.Writer, entry string, imports map[string]string, files map[string]File) error {
-	manifest, err := json.MarshalIndent(Manifest{Version: version, Entry: entry, Imports: imports}, "", "  ")
+// Write packs files, by their path in the nest (m's version is set)
+func Write(w io.Writer, m Manifest, files map[string]File) error {
+	m.Version = version
+	manifest, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return err
 	}

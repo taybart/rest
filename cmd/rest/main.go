@@ -17,6 +17,7 @@ import (
 	"github.com/taybart/rest/file"
 	"github.com/taybart/rest/imports"
 	restlua "github.com/taybart/rest/lua"
+	"github.com/taybart/rest/nest"
 	"github.com/taybart/rest/scaffold"
 	"github.com/taybart/rest/server"
 	"golang.org/x/term"
@@ -70,7 +71,7 @@ var (
 				Default: false,
 			},
 			"list": {
-				Help:    "List labels in file",
+				Help:    "List labels in file, or what's in a .nest (files, handlers, env vars, what it needs)",
 				Default: false,
 			},
 			"flags": {
@@ -321,6 +322,15 @@ func hasFlagsOverride(args []string) bool {
 	return false
 }
 
+func hasListFlag(args []string) bool {
+	for _, arg := range args {
+		if arg == "--list" || arg == "-list" {
+			return true
+		}
+	}
+	return false
+}
+
 func run() error {
 
 	log.SetNoTime()
@@ -334,7 +344,9 @@ func run() error {
 	}
 
 	var preloaded *rest.Rest
-	if targetFile != "" && targetFile != "-" {
+	// (listing a nest doesn't evaluate it)
+	listNest := hasListFlag(os.Args[1:]) && nest.Is(targetFile)
+	if targetFile != "" && targetFile != "-" && !listNest {
 		if f, err := rest.NewFile(targetFile); err == nil {
 			preloaded = f
 		}
@@ -414,6 +426,17 @@ func run() error {
 
 	if c.New != "" {
 		return scaffold.Static(c.New, os.Stdout)
+	}
+
+	// (before serving: ./x.nest --list has -s too)
+	if c.List && a.UserSet("file") {
+		path, err := file.Resolve(c.File)
+		if err != nil {
+			return err
+		}
+		if nest.Is(path) {
+			return exports.NestInfo(os.Stdout, path)
+		}
 	}
 
 	/**********

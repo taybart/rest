@@ -43,7 +43,8 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
   files it uses, into `server.nest`, which runs with `rest -s -f server.nest` or
   `./server.nest`. Nothing is unpacked: its files are read from memory, and what
   it writes (ex. a sqlite database) goes where it's started. Files it can't
-  tell are used go in `nest { include = [...] }`. See "One file" in
+  tell are used go in `nest { include = [...] }`, and `--list` prints what's in a
+  nest. See "One file" in
   doc/SERVER.md.
 
 ### Breaking changes

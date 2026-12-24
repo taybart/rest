@@ -68,6 +68,7 @@ rest -f . -e static [--out dir]
 # (computed paths need nest { include = ["posts/**"] } in the server block; see references/SERVER.md#one-file--e-nest)
 rest -f server.rest -e nest [--out x.nest]
 rest -s -f server.nest   # or ./server.nest
+rest -f server.nest --list  # what's in it: handlers, env vars, files, packing notes
 ```
 
 ### Server

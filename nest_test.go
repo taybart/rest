@@ -356,3 +356,47 @@ func TestNestStatic(t *testing.T) {
 		}
 	}
 }
+
+func TestNestInfo(t *testing.T) {
+	siteDir(t)
+	t.Setenv("NEST_SET", "secret value")
+	writeFiles(t, ".", map[string]string{"server.rest": `#!/usr/bin/env rest
+imports = ["lib:work/auth"]
+server {
+  name    = "my site"
+  address = "localhost:${env("NEST_PORT", "8080")}"
+  tls     = "keys/site"
+  handler "get" "/a" {
+    fn = "return { status = 200, body = os.getenv('NEST_SCRIPT') }"
+  }
+  handler "POST" "/b" {
+    response {
+      status = 200
+      body   = [env("NEST_SET"), read("note.txt"), fail_if_evaluated()]
+    }
+  }
+}
+`})
+	path, _, err := pack(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := exports.NestInfo(&buf, path); err != nil {
+		t.Fatal(err)
+	}
+	// (columns are padded)
+	got := strings.Join(strings.Fields(buf.String()), " ")
+	for _, want := range []string{
+		"3 files", "entry server.rest", "name my site", `address "localhost:${env("NEST_PORT", "8080")}"`,
+		"GET /a POST /b", "NEST_PORT not set here, has a default", "NEST_SCRIPT not set here NEST_SET set here",
+		"lib:work/auth _lib/auth.rest", "note.txt 6B", "tls keys aren't packed",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, buf.String())
+		}
+	}
+	if strings.Contains(got, "secret value") {
+		t.Error("printed an env var's value")
+	}
+}

@@ -13,7 +13,7 @@ import (
 func write(t *testing.T, entry string, files map[string]File) string {
 	t.Helper()
 	var buf bytes.Buffer
-	if err := Write(&buf, entry, nil, files); err != nil {
+	if err := Write(&buf, Manifest{Entry: entry}, files); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "x.nest")

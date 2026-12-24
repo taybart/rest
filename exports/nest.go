@@ -94,7 +94,7 @@ func toNest(filename string, opts NestOptions) error {
 		}
 		files[name] = nest.File{Data: data, ModTime: info.ModTime()}
 	}
-	if err := writeNest(out, filepath.ToSlash(entry), p.imports, files); err != nil {
+	if err := writeNest(out, nest.Manifest{Entry: filepath.ToSlash(entry), Imports: p.imports, Notes: p.notes}, files); err != nil {
 		return err
 	}
 
@@ -105,11 +105,11 @@ func toNest(filename string, opts NestOptions) error {
 		for _, note := range p.notes {
 			fmt.Fprintf(opts.Log, "note: %s\n", note)
 		}
-		size := int64(0)
-		if info, err := os.Stat(out); err == nil {
-			size = info.Size()
+		info, err := os.Stat(out)
+		if err != nil {
+			return err
 		}
-		fmt.Fprintf(opts.Log, "%s: %d files, %.1fKB\n", out, len(p.files), float64(size)/1024)
+		fmt.Fprintf(opts.Log, "%s: %d files, %s\n", out, len(p.files), size(info.Size()))
 	}
 	return nil
 }
@@ -133,13 +133,13 @@ func entryPath(filename string) (string, error) {
 }
 
 // writeNest replaces out once it's all written
-func writeNest(out, entry string, imports map[string]string, files map[string]nest.File) error {
+func writeNest(out string, m nest.Manifest, files map[string]nest.File) error {
 	tmp, err := os.CreateTemp(filepath.Dir(out), ".nest-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name()) // (it's gone if it was renamed)
-	err = nest.Write(tmp, entry, imports, files)
+	err = nest.Write(tmp, m, files)
 	if closeErr := tmp.Close(); err == nil {
 		err = closeErr
 	}
