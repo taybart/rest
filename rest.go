@@ -361,6 +361,7 @@ func (rest *Rest) ExportTo(w io.Writer, export, label string, block int) error {
 		fmt.Fprintln(w, "systemd")
 		fmt.Fprintln(w, "static")
 		fmt.Fprintln(w, pack.Name)
+		fmt.Fprintln(w, "key")
 		return nil
 	}
 	if export == pack.Name {

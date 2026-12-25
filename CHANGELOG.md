@@ -47,7 +47,8 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
   one. See "One file" in doc/SERVER.md.
 - **Encrypted env vars in a packed server.** `pack { env = ".env.prod", recipients
   = ["age1..."] }` packs them encrypted with age, and `REST_AGE_KEY` opens them
-  where it runs. `password = true` makes a password work too. See "One file" in
+  where it runs. `password = true` makes a password work too, and
+  `-e key` gets the key from the password. See "One file" in
   doc/SERVER.md.
 - **`corvid = true`** in a `server` block serves the corvid js library, which is
   built into rest, at `/corvid.js`. Packed servers keep the version they were

@@ -51,51 +51,58 @@ func parsePackEnv(body *hclsyntax.Body) (*packEnv, error) {
 		}
 		e.password = v.True()
 	}
-	if len(e.recipients) == 0 && !e.password {
-		return nil, fmt.Errorf("%s: env needs recipients = [\"age1...\"], password = true, or both", at(env.Expr))
-	}
 	return e, nil
 }
 
-// encrypt puts the file's vars in m
-func (e *packEnv) encrypt(m *pack.Manifest, opts PackOptions) error {
+// encrypt puts the file's vars in m. If a key was made for them it's returned
+func (e *packEnv) encrypt(m *pack.Manifest, opts PackOptions) (key string, err error) {
 	src, err := os.ReadFile(e.path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	vars, err := parseEnvFile(string(src))
 	if err != nil {
-		return fmt.Errorf("%s:%w", e.path, err)
+		return "", fmt.Errorf("%s:%w", e.path, err)
 	}
 	if len(vars) == 0 {
-		return fmt.Errorf("%s has no variables", e.path)
+		return "", fmt.Errorf("%s has no variables", e.path)
 	}
 	if _, ok := vars[pack.KeyVar]; ok {
-		return fmt.Errorf("%s has %s in it, which is what opens it", e.path, pack.KeyVar)
+		return "", fmt.Errorf("%s has %s in it, which is what opens it", e.path, pack.KeyVar)
 	}
 	password := ""
 	if e.password {
 		if opts.AskPassword == nil {
-			return errors.New("password = true asks for the password, run it in a terminal")
+			return "", errors.New("password = true asks for the password, run it in a terminal")
 		}
 		if opts.Log != nil {
 			fmt.Fprintf(opts.Log, "warning: %s\n", passwordWarning)
 		}
 		if password, err = opts.AskPassword(); err != nil {
-			return err
+			return "", err
 		}
 		if password == "" {
-			return errors.New("the password can't be empty")
+			return "", errors.New("the password can't be empty")
 		}
 		m.Notes = append(m.Notes, passwordWarning)
 	}
-	if err := m.EncryptEnv(vars, e.recipients, password); err != nil {
-		return err
+	if key, err = m.EncryptEnv(vars, e.recipients, password); err != nil {
+		return "", err
 	}
 	if opts.Log != nil {
 		fmt.Fprintf(opts.Log, "encrypted %d variables from %s\n", len(vars), e.path)
 	}
-	return nil
+	return key, nil
+}
+
+// logKey prints the key that was made for the env. (Only here: it's never in the
+// notes, they're packed)
+func (e *packEnv) logKey(w io.Writer, key string) {
+	fmt.Fprintf(w, "\nthis key opens its env, keep it secret:\n%s=%s\n", pack.KeyVar, key)
+	if !e.password {
+		fmt.Fprintln(w, "it isn't saved anywhere else")
+	}
+	fmt.Fprintln(w, "each time it's packed there's a new one, use recipients to keep using the same key")
 }
 
 var envName = regexp.MustCompile(`^(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=`)

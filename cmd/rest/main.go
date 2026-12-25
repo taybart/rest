@@ -273,16 +273,21 @@ func detectShebang() string {
 }
 
 func detectFileFlag() string {
+	return detectFlag("-f", "--file")
+}
+
+// detectFlag is a flag's value, before the flags are parsed
+func detectFlag(short, long string) string {
 	for i := 1; i < len(os.Args); i++ {
 		arg := os.Args[i]
-		if arg == "-f" || arg == "--file" {
+		if arg == short || arg == long {
 			if i+1 < len(os.Args) {
 				return os.Args[i+1]
 			}
-		} else if strings.HasPrefix(arg, "-f=") {
-			return strings.TrimPrefix(arg, "-f=")
-		} else if strings.HasPrefix(arg, "--file=") {
-			return strings.TrimPrefix(arg, "--file=")
+		} else if v, ok := strings.CutPrefix(arg, short+"="); ok {
+			return v
+		} else if v, ok := strings.CutPrefix(arg, long+"="); ok {
+			return v
 		}
 	}
 	return ""
@@ -349,7 +354,9 @@ func run() error {
 	if path, err := file.Resolve(targetFile); err == nil && path != "" {
 		packed = pack.Is(path)
 	}
-	if targetFile != "" && targetFile != "-" && !(packed && hasListFlag(os.Args[1:])) {
+	// (these don't evaluate a packed server)
+	inspect := packed && (hasListFlag(os.Args[1:]) || detectFlag("-e", "--export") == "key")
+	if targetFile != "" && targetFile != "-" && !inspect {
 		help := hasHelpFlag(os.Args[1:])
 		if !help {
 			pack.AskPassword = passwordAsker(askPassword)
@@ -449,6 +456,15 @@ func run() error {
 		if pack.Is(path) {
 			return exports.PackInfo(os.Stdout, path)
 		}
+	}
+
+	if c.Export == "key" && a.UserSet("file") {
+		path, err := file.Resolve(c.File)
+		if err != nil {
+			return err
+		}
+		pack.AskPassword = passwordAsker(askPassword)
+		return exports.PackKey(os.Stdout, path)
 	}
 
 	/**********

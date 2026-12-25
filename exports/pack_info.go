@@ -141,6 +141,24 @@ func PackInfo(w io.Writer, path string) error {
 	return tw.Flush()
 }
 
+// PackKey writes the age key for the env of the packed server at path (rest -f
+// x.zzz -e key), which its password opens
+func PackKey(w io.Writer, path string) error {
+	if !pack.Is(path) {
+		return fmt.Errorf("%s isn't a packed server, only those have a key", path)
+	}
+	n, err := pack.Open(path)
+	if err != nil {
+		return err
+	}
+	key, err := n.Key()
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	_, err = fmt.Fprintln(w, key)
+	return err
+}
+
 // packRoutes are the server's handlers, w/o the ones dynamic blocks make
 // (that needs evaluating), which are noted instead
 func packRoutes(server *hclsyntax.Body) []string {

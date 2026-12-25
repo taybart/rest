@@ -649,6 +649,7 @@ server {
     env        = ".env.prod"
     recipients = ["age1...", "age1..."]  # who can open it (public keys, fine to commit)
     password   = true                    # and / or a password, asked for when packing
+    # (without either, packing makes a key and prints it)
   }
 }
 ```
@@ -663,6 +664,11 @@ REST_AGE_KEY="$(grep AGE-SECRET-KEY key.txt)" ./server.zzz
   vars: `env("X")` and `os.getenv` have them. Ones that are already set are kept.
 - `REST_AGE_KEY` is used if it's set. Otherwise it asks for the password, if it has
   one and there's a terminal. Without a key that opens it, it doesn't start.
+- With `password = true`, or without `recipients`, packing also makes a key that opens
+  it, and prints it. It's a new one every time, so a service needs the new key with
+  every deploy. With `recipients`, your own key keeps working.
+- `rest -f server.zzz -e key` (or `./server.zzz -e key`) asks for the password and
+  prints that key.
 - With a password, anyone who gets the file can guess at it for as long as they like.
   Use a long one, or only `recipients`.
 - Names aren't encrypted (`--list` shows them), and neither is anything else in
@@ -704,6 +710,12 @@ sudo install -m 600 /dev/null /etc/rest-site.com.env   # then put REST_AGE_KEY=A
 sudo systemctl edit rest@site.com
 # [Service]
 # EnvironmentFile=/etc/rest-site.com.env
+```
+
+If you only have its password, get the key from the packed file on the server:
+
+```sh
+echo "REST_AGE_KEY=$(rest -f server.zzz -e key)" | sudo tee /etc/rest-site.com.env >/dev/null
 ```
 
 ### Proxying

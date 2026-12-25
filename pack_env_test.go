@@ -2,11 +2,13 @@ package rest_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -205,12 +207,65 @@ func TestPackEnvPassword(t *testing.T) {
 	}
 }
 
+var loggedKey = regexp.MustCompile(`(?m)^REST_AGE_KEY=(AGE-SECRET-KEY-\S+)$`)
+
+// a key that's made when packing is printed, and the password gets it back
+func TestPackEnvNewKey(t *testing.T) {
+	mine, _ := keys(t)
+	for _, settings := range []string{``, `recipients = []`, `password = true`, "password = true\nrecipients = [\"" + mine + `"]`, `recipients = ["` + mine + `"]`} {
+		envSite(t, settings)
+		password := strings.Contains(settings, "password")
+		ask := func() (string, error) { return "correct horse", nil }
+		var log bytes.Buffer
+		if err := exports.ToPack("server.rest", exports.PackOptions{Out: "x.zzz", Log: &log, AskPassword: ask}); err != nil {
+			t.Fatal(err)
+		}
+		m := loggedKey.FindStringSubmatch(log.String())
+		if !password && strings.Contains(settings, mine) {
+			if m != nil || strings.Contains(log.String(), "AGE-SECRET") {
+				t.Errorf("%s: made a key:\n%s", settings, log.String())
+			}
+			continue
+		}
+		if m == nil {
+			t.Fatalf("%s: no key in\n%s", settings, log.String())
+		}
+		n, err := pack.Open("x.zzz")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if manifest, _ := json.Marshal(n.Manifest); bytes.Contains(manifest, []byte("AGE-SECRET")) {
+			t.Errorf("%s: the key is in the file", settings)
+		}
+
+		var key bytes.Buffer
+		if err := exports.PackKey(&key, "x.zzz"); err == nil {
+			t.Errorf("%s: got the key w/o the password", settings)
+		}
+		pack.AskPassword = ask
+		err = exports.PackKey(&key, "x.zzz")
+		if password && (err != nil || key.String() != m[1]+"\n") {
+			t.Errorf("%s: PackKey: %q %v", settings, key.String(), err)
+		}
+		if !password && (err == nil || !strings.Contains(err.Error(), "wasn't packed w/ a password")) {
+			t.Errorf("%s: PackKey: %v", settings, err)
+		}
+
+		pack.AskPassword = nil
+		t.Setenv(pack.KeyVar, m[1])
+		if got, err := values(t, "x.zzz"); err != nil || got != "first secret second" {
+			t.Errorf("%s: %s %v", settings, got, err)
+		}
+	}
+	if err := exports.PackKey(&bytes.Buffer{}, "server.rest"); err == nil {
+		t.Error("a key for an unpacked file")
+	}
+}
+
 func TestPackEnvRefuses(t *testing.T) {
 	mine, mySecret := keys(t)
 	ok := `recipients = ["` + mine + `"]`
 	for _, tt := range []struct{ settings, file, want string }{
-		{``, "A=1", "needs recipients"},
-		{`recipients = []`, "A=1", "needs recipients"},
 		{`recipients = ["` + mySecret + `"]`, "A=1", "recipient 1 isn't an age public key"},
 		{`recipients = [env("X")]`, "A=1", "isn't evaluated"},
 		{`password = "hunter2"`, "A=1", "must be true or false"},

@@ -28,44 +28,44 @@ const KeyVar = "REST_AGE_KEY"
 var AskPassword func() (string, error)
 
 // EncryptEnv puts vars in the manifest, for the age public keys in recipients,
-// and for a password if it's not empty
-func (m *Manifest) EncryptEnv(vars map[string]string, recipients []string, password string) error {
+// and for a password if it's not empty. W/ a password, or w/o recipients, a new
+// key is made that opens them too, and returned
+func (m *Manifest) EncryptEnv(vars map[string]string, recipients []string, password string) (key string, err error) {
 	var to []age.Recipient
 	for i, r := range recipients {
 		parsed, err := age.ParseRecipients(strings.NewReader(r))
 		if err != nil || len(parsed) != 1 {
 			// (not printed: it could be the secret key)
-			return fmt.Errorf("recipient %d isn't an age public key (age1...)", i+1)
+			return "", fmt.Errorf("recipient %d isn't an age public key (age1...)", i+1)
 		}
 		to = append(to, parsed[0])
 	}
-	if password != "" {
-		key, recipient, err := newKey(to)
-		if err != nil {
-			return err
+	if password != "" || len(to) == 0 {
+		var recipient age.Recipient
+		if key, recipient, err = newKey(to); err != nil {
+			return "", err
 		}
 		to = append(to, recipient)
+	}
+	if password != "" {
 		lock, err := age.NewScryptRecipient(password)
 		if err != nil {
-			return err
+			return "", err
 		}
 		if m.EnvKey, err = encrypt(key, lock); err != nil {
-			return err
+			return "", err
 		}
-	}
-	if len(to) == 0 {
-		return errors.New("env needs recipients or a password")
 	}
 	m.Env = make(map[string]string, len(vars))
 	for name, value := range vars {
 		// (w/ its name, so a value can't be moved to another one)
 		sealed, err := encrypt(name+"="+value, to...)
 		if err != nil {
-			return err
+			return "", err
 		}
 		m.Env[name] = sealed
 	}
-	return nil
+	return key, nil
 }
 
 // newKey makes a key of the kind the others are (age can't mix post-quantum
@@ -137,26 +137,43 @@ func (n *Pack) identities() ([]age.Identity, error) {
 	if AskPassword == nil {
 		return nil, errors.New("its env is encrypted, set " + KeyVar + " to a key that opens it, or run it in a terminal to use its password")
 	}
-	password, err := AskPassword()
+	key, err := n.Key()
 	if err != nil {
 		return nil, err
+	}
+	return age.ParseIdentities(strings.NewReader(key))
+}
+
+// Key is the age key that its password opens (it asks for the password)
+func (n *Pack) Key() (string, error) {
+	switch {
+	case len(n.Env) == 0:
+		return "", errors.New("it has no encrypted env")
+	case n.EnvKey == "":
+		return "", errors.New("it wasn't packed w/ a password, so its key isn't in it")
+	case AskPassword == nil:
+		return "", errors.New("it asks for its password, run it in a terminal")
+	}
+	password, err := AskPassword()
+	if err != nil {
+		return "", err
 	}
 	wrong := errors.New("wrong password")
 	if password == "" {
-		return nil, wrong
+		return "", wrong
 	}
 	unlock, err := age.NewScryptIdentity(password)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	key, err := decrypt(n.EnvKey, unlock)
 	if _, ok := errors.AsType[*age.NoIdentityMatchError](err); ok {
-		return nil, wrong
+		return "", wrong
 	}
 	if err != nil {
-		return nil, fmt.Errorf("env_key: %w", err)
+		return "", fmt.Errorf("env_key: %w", err)
 	}
-	return age.ParseIdentities(strings.NewReader(key))
+	return key, nil
 }
 
 func encrypt(text string, to ...age.Recipient) (string, error) {

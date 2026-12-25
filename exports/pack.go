@@ -4,20 +4,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"maps"
 	"os"
 	pathpkg "path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
-	lua "github.com/taybart/midnight"
-	"github.com/taybart/midnight/parse"
 	"github.com/taybart/rest/corvid"
 	"github.com/taybart/rest/file"
 	"github.com/taybart/rest/pack"
@@ -107,8 +102,9 @@ func toPack(filename string, opts PackOptions) error {
 		files[pathpkg.Join(pack.LibDir, corvid.File)] = pack.File{Data: corvid.Gzipped, ModTime: time.Now()}
 	}
 	manifest := pack.Manifest{Entry: filepath.ToSlash(entry), Imports: p.imports, Notes: slices.Clone(p.notes)}
+	key := ""
 	if p.env != nil {
-		if err := p.env.encrypt(&manifest, opts); err != nil {
+		if key, err = p.env.encrypt(&manifest, opts); err != nil {
 			return err
 		}
 	}
@@ -128,6 +124,9 @@ func toPack(filename string, opts PackOptions) error {
 			return err
 		}
 		fmt.Fprintf(opts.Log, "%s: %d files, %s\n", out, len(files), size(info.Size()))
+		if key != "" {
+			p.env.logKey(opts.Log, key)
+		}
 	}
 	return nil
 }
@@ -266,353 +265,3 @@ func (p *packer) server(entry string) error {
 }
 
 const useInclude = "pack files it reads w/ pack { include = [...] } in the server block"
-
-func parseRest(path string) ([]byte, *hclsyntax.Body, error) {
-	src, err := os.ReadFile(path)
-	if err != nil {
-		return nil, nil, err
-	}
-	f, diags := file.ParseHCL(path, src)
-	if diags.HasErrors() {
-		return nil, nil, diags
-	}
-	body, ok := f.Body.(*hclsyntax.Body)
-	if !ok {
-		return nil, nil, fmt.Errorf("could not parse %s", path)
-	}
-	return src, body, nil
-}
-
-func attrExpr(body *hclsyntax.Body, name string) hcl.Expression {
-	if attr := body.Attributes[name]; attr != nil {
-		return attr.Expr
-	}
-	return nil
-}
-
-func at(expr hcl.Expression) string {
-	r := expr.Range()
-	return fmt.Sprintf("%s:%d", r.Filename, r.Start.Line)
-}
-
-// literal is the value of a string that doesn't need evaluating
-func literal(expr hcl.Expression) (string, bool) {
-	v, diags := expr.Value(nil)
-	if diags.HasErrors() || v.IsNull() || !v.IsKnown() || v.Type() != cty.String {
-		return "", false
-	}
-	return v.AsString(), true
-}
-
-// literalList is a list of strings that don't need evaluating (name and what
-// are for the error)
-func literalList(expr hcl.Expression, name, what string) ([]string, error) {
-	val, diags := expr.Value(nil)
-	if diags.HasErrors() || val.IsNull() || !(val.Type().IsTupleType() || val.Type().IsListType()) {
-		return nil, fmt.Errorf("%s: %s must be a list of %s (it isn't evaluated)", at(expr), name, what)
-	}
-	var out []string
-	for it := val.ElementIterator(); it.Next(); {
-		_, v := it.Element()
-		if v.IsNull() || v.Type() != cty.String {
-			return nil, fmt.Errorf("%s: %s must be a list of %s", at(expr), name, what)
-		}
-		out = append(out, v.AsString())
-	}
-	return out, nil
-}
-
-// packable is path's name in a packed server, if it can be in one: absolute and ~/ paths
-// are the machine's, and ones above the working directory have no place in it
-func packable(path string) (string, bool) {
-	if strings.HasPrefix(path, "~") || !filepath.IsLocal(path) {
-		return "", false
-	}
-	return filepath.ToSlash(filepath.Clean(path)), true
-}
-
-// secret files are only packed if include names them
-func secret(name string) bool {
-	base := pathpkg.Base(name)
-	return base == ".env" || strings.HasPrefix(base, ".env.")
-}
-
-// add packs a file something references (from is what, for notes)
-func (p *packer) add(from, path string) {
-	name, ok := packable(path)
-	if !ok {
-		p.note("%s: %s isn't packed, it has to be where it runs (it's not in this folder)", from, path)
-		return
-	}
-	if p.files[name] != "" {
-		return
-	}
-	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		p.note("%s: %s isn't packed, it's not a file here", from, path)
-		return
-	}
-	if secret(name) {
-		p.note("%s: %s isn't packed (it could have secrets), it has to be where it runs", from, path)
-		return
-	}
-	if !p.put(name, path) {
-		p.note("%s: %s isn't packed, it's never packed as is", from, path)
-	}
-}
-
-// put packs a file, and what it references if it's a script. It's false if
-// it's one that's never packed
-func (p *packer) put(name, path string) bool {
-	if abs, err := filepath.Abs(path); err != nil || p.never[abs] {
-		return false
-	}
-	if p.files[name] != "" {
-		return true
-	}
-	p.files[name] = path
-	switch ext := filepath.Ext(path); {
-	case ext == ".rest":
-		if src, body, err := parseRest(path); err == nil {
-			p.scan(path, src, body)
-		}
-	case ext == ".lua" || slices.Contains(parse.Extensions, ext):
-		if src, err := os.ReadFile(path); err == nil {
-			p.scanScript(path, string(src))
-		}
-	}
-	return true
-}
-
-func (p *packer) importFile(imp file.Import) error {
-	if strings.HasPrefix(imp.Ref, "~") || filepath.IsAbs(imp.Ref) {
-		p.note("import %s isn't packed, it has to be where it runs", imp.Ref)
-		return nil
-	}
-	if info, err := os.Stat(imp.Path); err != nil {
-		return err
-	} else if !info.Mode().IsRegular() {
-		return fmt.Errorf("import %s isn't a file", imp.Ref)
-	}
-	if name, ok := packable(imp.Path); ok && !imp.Lib {
-		p.put(name, imp.Path)
-		return nil
-	}
-	// from outside of the folder: its base name is kept, that's its namespace
-	base := filepath.Base(imp.Path)
-	name := pathpkg.Join(pack.LibDir, base)
-	for i := 2; p.files[name] != "" && p.files[name] != imp.Path; i++ {
-		name = pathpkg.Join(pack.LibDir, fmt.Sprint(i), base)
-	}
-	p.put(name, imp.Path)
-	p.imports[imp.Ref] = name
-	return nil
-}
-
-// walk calls fn w/ the files in dir, w/o .DS_Store and .git
-func (p *packer) walk(dir string, fn func(name, path string)) error {
-	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		switch {
-		case err != nil:
-			return err
-		case d.IsDir() && d.Name() == ".git":
-			return filepath.SkipDir
-		case d.IsDir() || d.Name() == ".DS_Store":
-			return nil
-		}
-		info, err := os.Stat(path) // (follows links, like serving it does)
-		if err != nil || !info.Mode().IsRegular() {
-			p.note("%s isn't packed, it's not a file (or it's a link to a folder)", path)
-			return nil
-		}
-		fn(filepath.ToSlash(filepath.Clean(path)), path)
-		return nil
-	})
-}
-
-// directory packs the server's directory. Its files are only sent, so they
-// aren't scanned
-func (p *packer) directory(dir string) error {
-	if _, ok := packable(dir); !ok {
-		p.note("directory %s isn't packed, it has to be where it runs (it's not in this folder)", dir)
-		return nil
-	}
-	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		return fmt.Errorf("directory %s isn't a folder here, run it from the folder it's served from", dir)
-	}
-	return p.walk(dir, func(name, path string) {
-		abs, _ := filepath.Abs(path)
-		if p.files[name] != "" || p.never[abs] {
-			return
-		}
-		if secret(name) {
-			p.note("%s isn't packed, it could have secrets", path)
-			return
-		}
-		p.files[name] = path
-	})
-}
-
-// include packs pack { include = [...] }: files, folders, and globs (** is any
-// number of folders)
-func (p *packer) include(expr hcl.Expression) error {
-	patterns, err := literalList(expr, "include", "paths")
-	if err != nil {
-		return err
-	}
-	for _, pattern := range patterns {
-		name, ok := packable(pattern)
-		if !ok {
-			return fmt.Errorf("%s: include %q isn't in this folder", at(expr), pattern)
-		}
-		found := false
-		if info, err := os.Stat(name); err == nil && info.Mode().IsRegular() {
-			found = p.put(name, name) // named, so even a secret one
-		} else {
-			// a folder is everything in it, a glob is looked for in the folders
-			// before its first *
-			dir, match := name, func(string) bool { return true }
-			if err != nil {
-				re := globRegexp(name)
-				match = re.MatchString
-				if dir, _, _ = strings.Cut(name, "*"); true {
-					dir = pathpkg.Dir(dir + "x")
-				}
-			}
-			if _, err := os.Stat(dir); err == nil {
-				if err := p.walk(dir, func(name, path string) {
-					if !match(name) {
-						return
-					}
-					if secret(name) {
-						p.note("%s isn't packed (it could have secrets), name it in include if it should be", path)
-						return
-					}
-					if p.put(name, path) {
-						found = true
-					}
-				}); err != nil {
-					return err
-				}
-			}
-		}
-		if !found {
-			return fmt.Errorf("%s: include %q doesn't match a file that can be packed", at(expr), pattern)
-		}
-	}
-	return nil
-}
-
-func globRegexp(glob string) *regexp.Regexp {
-	var re strings.Builder
-	re.WriteString("^")
-	for glob != "" {
-		switch {
-		case strings.HasPrefix(glob, "**/"):
-			re.WriteString("(?:.*/)?")
-			glob = glob[3:]
-		case strings.HasPrefix(glob, "**"):
-			re.WriteString(".*")
-			glob = glob[2:]
-		case glob[0] == '*':
-			re.WriteString("[^/]*")
-			glob = glob[1:]
-		default:
-			n := strings.IndexByte(glob, '*')
-			if n < 0 {
-				n = len(glob)
-			}
-			re.WriteString(regexp.QuoteMeta(glob[:n]))
-			glob = glob[n:]
-		}
-	}
-	re.WriteString("$")
-	return regexp.MustCompile(re.String())
-}
-
-// scan packs what a rest file reads: read()s, and what its scripts load
-func (p *packer) scan(path string, src []byte, body *hclsyntax.Body) {
-	hclsyntax.VisitAll(body, func(node hclsyntax.Node) hcl.Diagnostics {
-		call, ok := node.(*hclsyntax.FunctionCallExpr)
-		if !ok || call.Name != "read" || len(call.Args) != 1 {
-			return nil
-		}
-		if target, ok := literal(call.Args[0]); ok {
-			p.add(at(call), target)
-		} else {
-			p.note("%s: read() path isn't a literal, %s", at(call), useInclude)
-		}
-		return nil
-	})
-	p.scanScript(path, string(src))
-}
-
-var loadCall = regexp.MustCompile(`\b(require|dofile|loadfile|io\.open|io\.lines|io\.input)\b\s*(\(|,)?\s*`)
-
-// scanScript packs the modules a script loads. src can also be a whole rest
-// file: this looks for calls in the text, so it finds the ones in any string
-func (p *packer) scanScript(path, src string) {
-	for _, m := range loadCall.FindAllStringSubmatchIndex(src, -1) {
-		fn := src[m[2]:m[3]]
-		called := m[4] >= 0 && src[m[4]] == '('
-		line := fmt.Sprintf("%s:%d", path, 1+strings.Count(src[:m[0]], "\n"))
-		arg, ok := scriptString(src[m[1]:])
-		if !ok {
-			if called && !strings.HasPrefix(src[m[1]:], ")") {
-				p.note("%s: %s() path isn't a literal, %s", line, fn, useInclude)
-			}
-			continue
-		}
-		switch fn {
-		case "require":
-			if file := findModule(arg); file != "" {
-				p.add(line, file)
-			} // (else it's built in, or missing without packing too)
-		case "dofile", "loadfile":
-			p.add(line, arg)
-		default:
-			p.opened = append(p.opened, openedFile{line, arg})
-		}
-	}
-}
-
-// scriptString is the string src starts with (its quotes can be escaped, in an
-// hcl string). It's false if it's not all of a literal: "a" .. b, or "{a}"
-func scriptString(src string) (string, bool) {
-	src = strings.TrimPrefix(src, `\`)
-	if src == "" || (src[0] != '"' && src[0] != '\'') {
-		return "", false
-	}
-	quote := src[:1]
-	str, after, ok := strings.Cut(src[1:], quote)
-	str = strings.TrimSuffix(str, `\`)
-	if !ok || strings.ContainsAny(str, "\n{\\") || strings.HasPrefix(strings.TrimSpace(after), "..") {
-		return "", false
-	}
-	return str, true
-}
-
-// findModule is the file require(module) loads, "" if there's none
-func findModule(module string) string {
-	patterns := os.Getenv(lua.LuaPath)
-	if patterns == "" {
-		patterns = lua.LuaPathDefault
-	}
-	patterns = strings.ReplaceAll(patterns, ";;", ";"+lua.LuaPathDefault+";")
-	module = strings.ReplaceAll(module, ".", string(filepath.Separator))
-	for pattern := range strings.SplitSeq(patterns, ";") {
-		candidates := []string{pattern}
-		if stem, ok := strings.CutSuffix(pattern, ".lua"); ok {
-			for _, ext := range parse.Extensions {
-				candidates = append(candidates, stem+ext)
-			}
-		}
-		for _, c := range candidates {
-			path := strings.ReplaceAll(c, "?", module)
-			if info, err := os.Stat(path); path != "" && err == nil && !info.IsDir() {
-				return path
-			}
-		}
-	}
-	return ""
-}
