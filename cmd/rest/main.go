@@ -447,7 +447,7 @@ func run() error {
 		return scaffold.Static(c.New, os.Stdout)
 	}
 
-	// (before serving: ./x.zzz --list has -s too)
+	// (before serving: ./x.roost --list has -s too)
 	if c.List && a.UserSet("file") {
 		path, err := file.Resolve(c.File)
 		if err != nil {

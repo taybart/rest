@@ -39,9 +39,9 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
 - **`sleep` works in every script**, not just a `cli`, and takes fractions
   (`sleep(0.5)`, which didn't wait at all) and durations (`sleep("500ms")`).
 
-- **A server in one file.** `rest -f server.rest -e zzz` packs a server, and the
-  files it uses, into `server.zzz`, which runs with `rest -s -f server.zzz` or
-  `./server.zzz`. Nothing is unpacked: its files are read from memory, and what
+- **A server in one file.** `rest -f server.rest -e roost` packs a server, and the
+  files it uses, into `server.roost`, which runs with `rest -s -f server.roost` or
+  `./server.roost`. Nothing is unpacked: its files are read from memory, and what
   it writes (ex. a sqlite database) goes where it's started. Files it can't
   tell are used go in `pack { include = [...] }`, and `--list` prints what's in
   one. See "One file" in doc/SERVER.md.

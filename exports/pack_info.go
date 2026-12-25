@@ -25,7 +25,7 @@ type envVar struct{ fallback bool }
 var getenvCall = regexp.MustCompile(`\bos\.getenv\s*\(?\s*\\?["']([^"'\\]+)`)
 
 // PackInfo writes what's in the packed server at path, and what it needs from where it
-// runs (rest -f x.zzz --list). Nothing in it is evaluated or run.
+// runs (rest -f x.roost --list). Nothing in it is evaluated or run.
 func PackInfo(w io.Writer, path string) error {
 	n, err := pack.Open(path)
 	if err != nil {
@@ -142,7 +142,7 @@ func PackInfo(w io.Writer, path string) error {
 }
 
 // PackKey writes the age key for the env of the packed server at path (rest -f
-// x.zzz -e key), which its password opens
+// x.roost -e key), which its password opens
 func PackKey(w io.Writer, path string) error {
 	if !pack.Is(path) {
 		return fmt.Errorf("%s isn't a packed server, only those have a key", path)

@@ -158,7 +158,7 @@ func TestPackEnvPassword(t *testing.T) {
 			envSite(t, settings)
 			asks := 0
 			var log bytes.Buffer
-			err := exports.ToPack("server.rest", exports.PackOptions{Out: "x.zzz", Log: &log, AskPassword: func() (string, error) {
+			err := exports.ToPack("server.rest", exports.PackOptions{Out: "x.roost", Log: &log, AskPassword: func() (string, error) {
 				asks++
 				if !strings.Contains(log.String(), "warning: ") {
 					t.Error("asked w/o the warning")
@@ -175,20 +175,20 @@ func TestPackEnvPassword(t *testing.T) {
 				return
 			}
 			var info bytes.Buffer
-			if err := exports.PackInfo(&info, "x.zzz"); err != nil || !strings.Contains(info.String(), "guess") || !strings.Contains(info.String(), "or a password") {
+			if err := exports.PackInfo(&info, "x.roost"); err != nil || !strings.Contains(info.String(), "guess") || !strings.Contains(info.String(), "or a password") {
 				t.Errorf("list: %v\n%s", err, info.String())
 			}
-			if _, err := values(t, "x.zzz"); err == nil || !strings.Contains(err.Error(), "terminal") {
+			if _, err := values(t, "x.roost"); err == nil || !strings.Contains(err.Error(), "terminal") {
 				t.Errorf("nobody to ask: %v", err)
 			}
 			for _, wrong := range []string{"wrong", ""} {
 				pack.AskPassword = func() (string, error) { return wrong, nil }
-				if _, err := values(t, "x.zzz"); err == nil || !strings.Contains(err.Error(), "wrong password") {
+				if _, err := values(t, "x.roost"); err == nil || !strings.Contains(err.Error(), "wrong password") {
 					t.Errorf("%q: %v", wrong, err)
 				}
 			}
 			pack.AskPassword = func() (string, error) { return "correct horse", nil }
-			if got, err := values(t, "x.zzz"); err != nil || got != "first secret second" {
+			if got, err := values(t, "x.roost"); err != nil || got != "first secret second" {
 				t.Errorf("w/ the password: %s %v", got, err)
 			}
 
@@ -196,7 +196,7 @@ func TestPackEnvPassword(t *testing.T) {
 			pack.AskPassword = func() (string, error) { return "", errors.New("asked") }
 			unset(t, "T_ONE", "T_TWO")
 			t.Setenv(pack.KeyVar, mySecret)
-			got, err := values(t, "x.zzz")
+			got, err := values(t, "x.roost")
 			if name == "and a key" && (err != nil || got != "first secret second") {
 				t.Errorf("w/ a key: %s %v", got, err)
 			}
@@ -217,7 +217,7 @@ func TestPackEnvNewKey(t *testing.T) {
 		password := strings.Contains(settings, "password")
 		ask := func() (string, error) { return "correct horse", nil }
 		var log bytes.Buffer
-		if err := exports.ToPack("server.rest", exports.PackOptions{Out: "x.zzz", Log: &log, AskPassword: ask}); err != nil {
+		if err := exports.ToPack("server.rest", exports.PackOptions{Out: "x.roost", Log: &log, AskPassword: ask}); err != nil {
 			t.Fatal(err)
 		}
 		m := loggedKey.FindStringSubmatch(log.String())
@@ -230,7 +230,7 @@ func TestPackEnvNewKey(t *testing.T) {
 		if m == nil {
 			t.Fatalf("%s: no key in\n%s", settings, log.String())
 		}
-		n, err := pack.Open("x.zzz")
+		n, err := pack.Open("x.roost")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -239,11 +239,11 @@ func TestPackEnvNewKey(t *testing.T) {
 		}
 
 		var key bytes.Buffer
-		if err := exports.PackKey(&key, "x.zzz"); err == nil {
+		if err := exports.PackKey(&key, "x.roost"); err == nil {
 			t.Errorf("%s: got the key w/o the password", settings)
 		}
 		pack.AskPassword = ask
-		err = exports.PackKey(&key, "x.zzz")
+		err = exports.PackKey(&key, "x.roost")
 		if password && (err != nil || key.String() != m[1]+"\n") {
 			t.Errorf("%s: PackKey: %q %v", settings, key.String(), err)
 		}
@@ -253,7 +253,7 @@ func TestPackEnvNewKey(t *testing.T) {
 
 		pack.AskPassword = nil
 		t.Setenv(pack.KeyVar, m[1])
-		if got, err := values(t, "x.zzz"); err != nil || got != "first secret second" {
+		if got, err := values(t, "x.roost"); err != nil || got != "first secret second" {
 			t.Errorf("%s: %s %v", settings, got, err)
 		}
 	}

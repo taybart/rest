@@ -19,7 +19,7 @@ import (
 	"github.com/zclconf/go-cty/cty"
 )
 
-// Pack export (rest -e zzz): a server file and the files it uses, in one file
+// Pack export (rest -e roost): a server file and the files it uses, in one file
 // (see the pack package). The files are found by what the server file and its
 // scripts reference w/ a literal path, nothing is evaluated or run (so it
 // doesn't need the server's env). What can't be told from that is noted, and
@@ -27,7 +27,7 @@ import (
 
 // PackOptions configure ToPack.
 type PackOptions struct {
-	// Out is the file to write (default the rest file's name, w/ .zzz)
+	// Out is the file to write (default the rest file's name, w/ .roost)
 	Out string
 	// Log gets a line per packed file, and notes on what isn't packed
 	Log io.Writer

@@ -188,7 +188,7 @@ into rest, and lets pages import it by its package name:
   the paths there too.
 - Its files come before ones with the same path in `directory`.
 - The version is the one in the rest that's running, so it can change when rest is
-  updated. A [packed server](#one-file--e-zzz) keeps the one it was packed with.
+  updated. A [packed server](#one-file--e-roost) keeps the one it was packed with.
 - `-e static` writes its files too.
 
 ### Precompressed files
@@ -597,15 +597,15 @@ favicon), `dev.sh` (`run -w ... --dev`), a `Makefile` (`make dev`, `make build`,
 `make clean`), and a `.gitignore` for `dist/`. Styles are a css file instead of
 `css()`, so the site works with a strict `Content-Security-Policy`.
 
-### One file (`-e zzz`)
+### One file (`-e roost`)
 
-A server and the files it uses can be packed into one `.zzz` file, which runs
+A server and the files it uses can be packed into one `.roost` file, which runs
 anywhere rest is installed:
 
 ```sh
-rest -f server.rest -e zzz   # -> server.zzz (--out x.zzz for another name)
-rest -s -f server.zzz        # the same as rest -s -f server.rest
-./server.zzz                 # so is this
+rest -f server.rest -e roost   # -> server.roost (--out x.roost for another name)
+rest -s -f server.roost        # the same as rest -s -f server.rest
+./server.roost                 # so is this
 ```
 
 Nothing is unpacked, its files are used from memory. Run the export from the
@@ -635,9 +635,9 @@ server {
 These aren't packed, and have to be where it runs: `tls` keys, absolute, `~/`
 and `../` paths (except imports), and `.env` files (unless `include` names one).
 It's a zip, so anyone who has it can read what's in it (`unzip -l
-server.zzz`).
+server.roost`).
 
-`rest -f server.zzz --list` (or `./server.zzz --list`) prints what's in it,
+`rest -f server.roost --list` (or `./server.roost --list`) prints what's in it,
 without running it: its address and handlers, the env vars it reads (and if
 they're set here, not their values), its files, and the notes from packing it.
 
@@ -669,8 +669,8 @@ server {
 
 ```sh
 age-keygen -o key.txt                                      # prints the public key
-REST_AGE_KEY="$(grep AGE-SECRET-KEY key.txt)" ./server.zzz
-./server.zzz                                               # w/ password = true, asks for it
+REST_AGE_KEY="$(grep AGE-SECRET-KEY key.txt)" ./server.roost
+./server.roost                                             # w/ password = true, asks for it
 ```
 
 - They're only decrypted in memory, before the file is evaluated, and set as env
@@ -680,7 +680,7 @@ REST_AGE_KEY="$(grep AGE-SECRET-KEY key.txt)" ./server.zzz
 - With `password = true`, or without `recipients`, packing also makes a key that opens
   it, and prints it. It's a new one every time, so a service needs the new key with
   every deploy. With `recipients`, your own key keeps working.
-- `rest -f server.zzz -e key` (or `./server.zzz -e key`) asks for the password and
+- `rest -f server.roost -e key` (or `./server.roost -e key`) asks for the password and
   prints that key.
 - With a password, anyone who gets the file can guess at it for as long as they like.
   Use a long one, or only `recipients`.
@@ -694,7 +694,7 @@ REST_AGE_KEY="$(grep AGE-SECRET-KEY key.txt)" ./server.zzz
 
 ### Running as a service
 
-`-f` can be a folder: `rest -s -f /var/www/site.com` serves the one `.rest` file directly in it that has a `server` block. Files in subfolders (ex. imports) don't count, and zero or several matches is an error. A folder without one can have a [`.zzz`](#one-file--e-zzz) instead, so a site can be deployed as one file.
+`-f` can be a folder: `rest -s -f /var/www/site.com` serves the one `.rest` file directly in it that has a `server` block. Files in subfolders (ex. imports) don't count, and zero or several matches is an error. A folder without one can have a [`.roost`](#one-file--e-roost) instead, so a site can be deployed as one file.
 
 `rest -e systemd` writes `rest@.service`, a systemd template unit that works for every site, so it doesn't need a file. With `-f site.com.rest` it also checks that the file has a `server` block and names the site in the install comment. It runs one process per site. `rest@<site>` runs `/usr/local/bin/rest -s -f .` from `/var/www/<site>`. Imports are relative to the rest file, but `read()`, `directory` and `require()` are relative to the working directory, so the whole site folder goes there, named after the site. The export never reads or copies anything else; the install comment uses the `server` block's `name`, or the folder's name. Edit the output if your paths differ.
 
@@ -728,7 +728,7 @@ sudo systemctl edit rest@site.com
 If you only have its password, get the key from the packed file on the server:
 
 ```sh
-echo "REST_AGE_KEY=$(rest -f server.zzz -e key)" | sudo tee /etc/rest-site.com.env >/dev/null
+echo "REST_AGE_KEY=$(rest -f server.roost -e key)" | sudo tee /etc/rest-site.com.env >/dev/null
 ```
 
 ### Proxying

@@ -16,7 +16,7 @@ func write(t *testing.T, entry string, files map[string]File) string {
 	if err := Write(&buf, Manifest{Entry: entry}, files); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), "x.zzz")
+	path := filepath.Join(t.TempDir(), "x.roost")
 	if err := os.WriteFile(path, buf.Bytes(), 0o755); err != nil {
 		t.Fatal(err)
 	}

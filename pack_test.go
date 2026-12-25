@@ -81,7 +81,7 @@ func writeFiles(t *testing.T, dir string, files map[string]string) {
 // packServer packs server.rest in the working directory
 func packServer(t *testing.T) (path, log string, err error) {
 	t.Helper()
-	path = filepath.Join(t.TempDir(), "site.zzz")
+	path = filepath.Join(t.TempDir(), "site.roost")
 	var buf bytes.Buffer
 	err = exports.ToPack("server.rest", exports.PackOptions{Out: path, Log: &buf})
 	return path, buf.String(), err
@@ -306,7 +306,7 @@ func TestPackRefuses(t *testing.T) {
 	if left, _ := filepath.Glob("." + pack.Name + "-*"); len(left) != 0 {
 		t.Errorf("left %v", left)
 	}
-	if err := exports.ToPack("server.zzz", exports.PackOptions{}); err == nil {
+	if err := exports.ToPack("server.roost", exports.PackOptions{}); err == nil {
 		t.Error("packed a packed server")
 	}
 	if err := exports.ToPack("shared.rest", exports.PackOptions{}); err == nil {
@@ -321,7 +321,7 @@ func TestPackRefuses(t *testing.T) {
 		t.Errorf("Resolve = %q, %v", got, err)
 	}
 	os.Remove("server.rest")
-	if got, err := file.Resolve("."); err != nil || got != "server.zzz" {
+	if got, err := file.Resolve("."); err != nil || got != "server.roost" {
 		t.Errorf("Resolve = %q, %v", got, err)
 	}
 }

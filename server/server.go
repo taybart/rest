@@ -92,7 +92,7 @@ type Export struct {
 	BaseURL string `json:"base_url,omitempty" hcl:"base_url,optional"`
 }
 
-// Pack configures packing the server into one file (rest -e zzz, see
+// Pack configures packing the server into one file (rest -e roost, see
 // exports/pack.go).
 type Pack struct {
 	// Include are files to pack that it can't tell the server uses: paths,

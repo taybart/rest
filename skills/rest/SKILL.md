@@ -65,13 +65,13 @@ rest --new my-site
 rest -f . -e static [--out dir]
 
 # pack a server and the files it uses into one file, which runs from memory (writes go to the cwd)
-# (computed paths need pack { include = ["posts/**"] } in the server block; see references/SERVER.md#one-file--e-zzz)
-rest -f server.rest -e zzz [--out x.zzz]
-rest -s -f server.zzz   # or ./server.zzz
+# (computed paths need pack { include = ["posts/**"] } in the server block; see references/SERVER.md#one-file--e-roost)
+rest -f server.rest -e roost [--out x.roost]
+rest -s -f server.roost   # or ./server.roost
 # encrypted env vars: pack { env = ".env.prod", recipients = ["age1..."], password = true } (either or both)
-REST_AGE_KEY=AGE-SECRET-KEY-... ./server.zzz  # w/o the key it asks for the password, or doesn't start
-rest -f server.zzz -e key   # print its key, w/ the password (packing prints it too, a new one each time)
-rest -f server.zzz --list  # what's in it: handlers, env vars, files, packing notes
+REST_AGE_KEY=AGE-SECRET-KEY-... ./server.roost  # w/o the key it asks for the password, or doesn't start
+rest -f server.roost -e key   # print its key, w/ the password (packing prints it too, a new one each time)
+rest -f server.roost --list  # what's in it: handlers, env vars, files, packing notes
 ```
 
 ### Server

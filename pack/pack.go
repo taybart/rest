@@ -1,7 +1,7 @@
 // Package pack is a server in one file: a .rest file and the files it uses,
 // which run from memory (nothing is unpacked).
 //
-// It's a zip with a #! line in front, so it can be run (./server.zzz), and a
+// It's a zip with a #! line in front, so it can be run (./server.roost), and a
 // manifest (pack.json). Paths in it are relative to the folder it was packed
 // from, which is what read(), directory, require and io.open are relative to.
 //
@@ -27,9 +27,8 @@ import (
 )
 
 const (
-	// Name is what packed servers are called for now: rest -e <Name>, and their
-	// extension. (Everything else is named "pack", so this can change.)
-	Name = "zzz"
+	// Name is what packed servers are called: rest -e <Name>, and their extension
+	Name = "roost"
 	Ext  = "." + Name
 	// LibDir has the imports from outside of the packed folder
 	LibDir = "_lib"
