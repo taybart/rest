@@ -65,6 +65,8 @@ server {
 }
 ```
 
+Can also serve server side rendered pages via [midnight](https://github.com/taybart/midnight) [PAGES](doc/PAGES.md) for more.
+
 **Create CLI tools**
 
 ```hcl

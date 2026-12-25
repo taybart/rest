@@ -38,7 +38,6 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
   no limit by default, like before.
 - **`sleep` works in every script**, not just a `cli`, and takes fractions
   (`sleep(0.5)`, which didn't wait at all) and durations (`sleep("500ms")`).
-
 - **A server in one file.** `rest -f server.rest -e roost` packs a server, and the
   files it uses, into `server.roost`, which runs with `rest -s -f server.roost` or
   `./server.roost`. Nothing is unpacked: its files are read from memory, and what
@@ -52,8 +51,8 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
   doc/SERVER.md.
 - **`corvid = true`** in a `server` block serves the corvid js library, which is
   built into rest, and adds an import map to pages, so scripts can import
-  `@taybart/corvid` and its modules (ex. `@taybart/corvid/qr`). Packed servers keep the version they were
-  packed with, and static exports include it. See "Corvid" in doc/SERVER.md.
+  `@taybart/corvid` and its modules (ex. `@taybart/corvid/qr`). Packed servers
+  keep the version they were packed with, and static exports include it. See "Corvid" in doc/SERVER.md.
 
 ### Breaking changes
 
