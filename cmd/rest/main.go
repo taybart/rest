@@ -50,7 +50,7 @@ func usage(u args.Usage) {
 var (
 	a = args.App{
 		Name:    "Rest",
-		Version: "v0.13.2",
+		Version: "v0.14.0",
 		Author:  "taybart",
 		About:   "all the rest",
 		Args: map[string]*args.Arg{

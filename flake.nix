@@ -29,7 +29,7 @@
             inherit system;
           }
         );
-      version = "0.13.2";
+      version = "0.14.0";
     in
     {
       # nix run/build

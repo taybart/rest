@@ -2,7 +2,7 @@
 
 Release notes from the [GitHub releases](https://github.com/taybart/rest/releases), newest first.
 
-## Unreleased
+## [v0.14.0](https://github.com/taybart/rest/releases/tag/v0.14.0) - 2026-12-24
 
 ### New
 
