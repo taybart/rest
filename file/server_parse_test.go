@@ -106,3 +106,25 @@ func TestHandlerCacheValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestServerLog(t *testing.T) {
+	src := `server {
+  address = "localhost:0"
+  log {
+    headers = ["User-Agent", "Referer"]
+    static  = true
+  }
+}
+`
+	p, err := file.NewParserFromSource("log.rest", []byte(src), &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := p.Server()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Log == nil || !cfg.Log.Static || strings.Join(cfg.Log.Headers, " ") != "User-Agent Referer" {
+		t.Errorf("got %+v", cfg.Log)
+	}
+}

@@ -51,7 +51,7 @@ func (s *Server) Routes(server *http.Server) {
 	// don't match
 	var fallback http.HandlerFunc
 	if s.Config.Dir != "" {
-		fallback = gzipHandler(s.HandleDir())
+		fallback = s.loggedStatic(gzipHandler(s.HandleDir()))
 	} else if s.Config.Proxy != nil {
 		fallback = s.logged(s.ProxyHandler(s.Config.Proxy))
 	}
@@ -74,10 +74,27 @@ func (s *Server) Routes(server *http.Server) {
 
 // logged logs fn's requests, unless the server is quiet.
 func (s *Server) logged(fn http.HandlerFunc) http.HandlerFunc {
+	return s.loggedWith(nil, fn)
+}
+
+// loggedStatic is logged for files: only the requests that fail (ex. a 404),
+// unless the log block has static = true.
+func (s *Server) loggedStatic(fn http.HandlerFunc) http.HandlerFunc {
+	if s.Config.Log != nil && s.Config.Log.Static {
+		return s.logged(fn)
+	}
+	return s.loggedWith(func(_ *http.Request, status int) bool { return status < 400 }, fn)
+}
+
+func (s *Server) loggedWith(skip func(*http.Request, int) bool, fn http.HandlerFunc) http.HandlerFunc {
 	if s.Config.Quiet {
 		return fn
 	}
-	return log.Middleware(fn)
+	opts := log.MiddlewareOptions{Skip: skip}
+	if s.Config.Log != nil {
+		opts.Headers = s.Config.Log.Headers
+	}
+	return log.MiddlewareWith(opts, fn)
 }
 
 // handlerPattern builds a ServeMux pattern. Including the method lets
@@ -229,10 +246,10 @@ func (s *Server) HandleDir() http.HandlerFunc {
 				w.Header().Add(k, v)
 			}
 		}
-		// in dev mode, browsers check (w/ the Last-Modified) before using a
-		// cached file, so an edited css / js file is never stale. Otherwise
-		// they guess how long to keep it, and can keep using an old one.
-		if s.Config.Dev && w.Header().Get("Cache-Control") == "" {
+		// browsers check (w/ the Last-Modified) before using a cached file, so a
+		// changed css / js file is never stale. Without it they guess how long to
+		// keep it, and can keep using an old one.
+		if w.Header().Get("Cache-Control") == "" {
 			w.Header().Set("Cache-Control", "no-cache")
 		}
 		// x.br / x.gz, compressed ahead of time, in place of x (see precompressed.go)

@@ -2,6 +2,22 @@
 
 Release notes from the [GitHub releases](https://github.com/taybart/rest/releases), newest first.
 
+## Unreleased
+
+### New
+
+- **`log` block in `server`.** `headers = ["User-Agent", "Referer"]` adds
+  request headers to each line of the request log, and `static = true` logs
+  every request for a file. See "Request log" in doc/SERVER.md.
+
+### Changed
+
+- Requests for files (`directory`, corvid) that fail are logged, ex. a 404.
+  They weren't logged at all.
+- Files from `directory` are sent with `Cache-Control: no-cache`, not just with
+  `--dev`, so browsers check for a newer one instead of using an old one. A
+  `Cache-Control` in the server's `response` headers still wins.
+
 ## [v0.14.0](https://github.com/taybart/rest/releases/tag/v0.14.0) - 2026-12-24
 
 ### New

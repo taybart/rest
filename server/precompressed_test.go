@@ -149,20 +149,22 @@ func TestPrecompressedStale(t *testing.T) {
 	}
 }
 
-// in dev mode, directory files are sent w/ Cache-Control: no-cache (precompressed
+// directory files are sent w/ Cache-Control: no-cache (precompressed
 // or not), so browsers check for a newer file instead of using a cached one
-func TestDevNoCache(t *testing.T) {
+func TestDirNoCache(t *testing.T) {
 	dir := precompressedDir(t)
-	for _, dev := range []bool{false, true} {
-		ts := newServer(server.Config{Quiet: true, Dir: dir, Dev: dev})
+	for _, header := range []string{"", "max-age=60"} {
+		want := "no-cache"
+		config := server.Config{Quiet: true, Dir: dir}
+		if header != "" { // (the response block's headers win)
+			want = header
+			config.Response = &server.Response{Headers: map[string]string{"Cache-Control": header}}
+		}
+		ts := newServer(config)
 		for _, accept := range []string{"identity", "br"} {
 			res, _ := fetch(t, "GET", ts.URL+"/app.js", map[string]string{"Accept-Encoding": accept})
-			want := ""
-			if dev {
-				want = "no-cache"
-			}
 			if got := res.Header.Get("Cache-Control"); got != want {
-				t.Errorf("dev=%v accept=%s: Cache-Control %q, want %q", dev, accept, got, want)
+				t.Errorf("header=%q accept=%s: Cache-Control %q, want %q", header, accept, got, want)
 			}
 		}
 		ts.Close()

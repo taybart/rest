@@ -91,6 +91,11 @@ server {
     # tailscale = true
     # don't dump requests (default false)
     quiet = true
+    # what's in the request log (see Request log below)
+    # log {
+    #     headers = ["User-Agent", "Referer"]
+    #     static  = true
+    # }
     # add cors headers (default false)
     cors = true
     # serve a directory, this will override response if provided (except headers).
@@ -162,6 +167,35 @@ server {
 }
 ```
 
+### Request log (`log`)
+
+Each request to a handler is logged with its status, client address, how long
+it took, method, and path. A `log` block adds to that:
+
+```hcl
+server {
+    log {
+        # request headers to add to each line (default none)
+        headers = ["User-Agent", "Referer"]
+        # log every request for a file, not only the ones that fail (default false)
+        static = true
+    }
+}
+```
+
+```
+2026-12-24 23:22:19 [200] 1.2.3.4 451.958µs GET /markup ua="Mozilla/5.0 ..." ref="https://example.com/"
+```
+
+- `User-Agent` and `Referer` are `ua` and `ref`, other headers have their
+  lowercase name. One the request doesn't have is `"-"`.
+- Files are the ones from `directory`, and corvid's. Without `static`, only
+  their errors are logged (ex. a 404 from something looking for `/.env`).
+- Values are logged as they are, so leave out headers with secrets in them
+  (`Cookie`, `Authorization`).
+- Websocket connections are logged without the headers.
+- `quiet = true` turns the request log off, `log` block or not.
+
 ### Corvid (`corvid = true`)
 
 `corvid = true` serves [corvid](https://github.com/taybart/corvid), which is built
@@ -190,6 +224,13 @@ into rest, and lets pages import it by its package name:
 - The version is the one in the rest that's running, so it can change when rest is
   updated. A [packed server](#one-file--e-roost) keeps the one it was packed with.
 - `-e static` writes its files too.
+
+### Browser caching of files
+
+Files from `directory` are sent with `Cache-Control: no-cache`: browsers keep
+them, but check for a newer one (a `304` if there isn't) before using them, so a
+changed css / js file is never stale. To send something else, set `Cache-Control`
+in the `headers` of the server's `response` block.
 
 ### Precompressed files
 
@@ -507,9 +548,6 @@ Some things can't be expressed and are approximated or left out, with a comment 
 - `job` blocks don't run (every edit would run them all again)
 - handler `cache` is off (no response cache or `Cache-Control`), `cache` on
   request blocks still works (so outside APIs aren't hit on every reload)
-- files from `directory` are sent with `Cache-Control: no-cache` (unless the
-  server's `response` headers set one), so browsers check for a newer file
-  instead of reusing a cached one: an edited css / js file is never stale
 - html rest renders gets a small script (before `</body>`) that reloads the
   page when rest comes back after a restart (morphed in, like below)
 - script errors show in the browser instead of an empty 500: over the last

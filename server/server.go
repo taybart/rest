@@ -82,6 +82,15 @@ type Handler struct {
 	NoExport    bool           `json:"-"`
 }
 
+// Log configures the request log (Quiet turns it off).
+type Log struct {
+	// Headers are request headers added to each line (ex. "User-Agent")
+	Headers []string `json:"headers,omitempty" hcl:"headers,optional"`
+	// Static logs every request for a file (from Dir, and corvid's), not only
+	// the ones that fail
+	Static bool `json:"static,omitempty" hcl:"static,optional"`
+}
+
 // Export configures the static export (rest -e static, see
 // exports/static.go).
 type Export struct {
@@ -162,6 +171,7 @@ type Config struct {
 	ProxyHCL hcl.Expression `json:"-" hcl:"proxy,optional"`
 	Proxy    *Proxy         `json:"proxy,omitempty" hcl:"proxy,block"`
 	Quiet    bool           `hcl:"quiet,optional"`
+	Log      *Log           `json:"log,omitempty" hcl:"log,block"`
 	// limits for stateful handlers (see state.go): the max number of states
 	// (default 1000) and how long unused ones are kept (ex. "10m", default
 	// 30m)

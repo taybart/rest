@@ -43,7 +43,7 @@ func (s *Server) corvidRoutes() error {
 	s.corvidMap = map[string]string{}
 	add := func(url string, js, gz []byte) {
 		s.corvidPaths = append(s.corvidPaths, url)
-		s.Router.HandleFunc("GET "+url, s.scriptHandler(js, gz))
+		s.Router.HandleFunc("GET "+url, s.loggedStatic(s.scriptHandler(js, gz)))
 	}
 	all := []byte("export * from './" + corvid.Dir + "/index.js'\n")
 	add("/"+corvid.Dir+".js", all, nil)

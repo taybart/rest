@@ -82,8 +82,8 @@ schema = 3
     hash = 'sha256-sZzCT+UJ2PF5fQ90UyfnW0rWmDNgo+ZvCCMiwpMRS+U='
 
   [mod.'github.com/taybart/log']
-    version = 'v1.6.9'
-    hash = 'sha256-4koi7kfuZtY+wJQuBTo75KAsU+4QqdiTQVldhgukmww='
+    version = 'v1.6.10'
+    hash = 'sha256-Wip9qHmi1mBnunBPFm+iVTJqq1DTGsaBGcH2KpBmGSA='
 
   [mod.'github.com/taybart/midnight']
     version = 'v0.0.0-20261224065336-ba394b8d3749'

@@ -54,8 +54,8 @@ github.com/stretchr/testify v1.9.0/go.mod h1:r2ic/lqez/lEtzL7wO/rwa5dbSLXVDPFyf8
 github.com/taybart/args v0.0.11 h1:93KbUfDYbQPMD7IRRfgROVA/ib2kuQeuhZjf6VYoKdk=
 github.com/taybart/args v0.0.11/go.mod h1:aZ8Gg0AdpDyO3BjBfPEiwkIHu/gV/k1Iz4FDJtytGIw=
 github.com/taybart/log v1.5.1/go.mod h1:zG3tAVOXRh0zQfyxs0dTqarj1hTKFOUWk/oKeiugmZA=
-github.com/taybart/log v1.6.9 h1:DxErN9L+zAsypXAKJYdZHe0UyL3s3PLk2THG+JPZAek=
-github.com/taybart/log v1.6.9/go.mod h1:zG3tAVOXRh0zQfyxs0dTqarj1hTKFOUWk/oKeiugmZA=
+github.com/taybart/log v1.6.10 h1:LzCwr9FH/3UCBr0gtj7EDn4NC3gNNC0MoY15UeTf5Rg=
+github.com/taybart/log v1.6.10/go.mod h1:zG3tAVOXRh0zQfyxs0dTqarj1hTKFOUWk/oKeiugmZA=
 github.com/taybart/midnight v0.0.0-20261224065336-ba394b8d3749 h1:Dre2McaRVP+myCLzr2ow8mGp2Q6A8bNqDiYf9fgbWeM=
 github.com/taybart/midnight v0.0.0-20261224065336-ba394b8d3749/go.mod h1:AgmmCOgFmoDdroV2TJWbmJqKyr57slSi1i6OcmV6h3w=
 github.com/zclconf/go-cty v1.20.1 h1:dZONLwdUb4O7Q9GhXgPBhIDBrPxuIhP1JaHy9MXGGJQ=

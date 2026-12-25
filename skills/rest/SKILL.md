@@ -298,6 +298,7 @@ server {
   address   = "localhost:18080"
   cors      = true
   quiet     = false
+  # log { headers = ["User-Agent", "Referer"] } # add to the request log (one attribute per line; static = true logs files too)
   # directory = "./public"  # with handlers: serves whatever no handler matches
   # spa       = true
   # corvid    = true  # built in corvid js library, w/ an import map: import { dom } from '@taybart/corvid', '@taybart/corvid/qr', ... (static files: '/corvid.js', '/corvid/qr.js')
