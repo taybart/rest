@@ -99,7 +99,10 @@ func toPack(filename string, opts PackOptions) error {
 	}
 	if p.corvid {
 		// (so it keeps the version it was made with, whatever rest runs it)
-		files[pathpkg.Join(pack.LibDir, corvid.File)] = pack.File{Data: corvid.Gzipped, ModTime: time.Now()}
+		now := time.Now()
+		for name, gz := range corvid.Files {
+			files[pathpkg.Join(pack.LibDir, corvid.Dir, name+".gz")] = pack.File{Data: gz, ModTime: now}
+		}
 	}
 	manifest := pack.Manifest{Entry: filepath.ToSlash(entry), Imports: p.imports, Notes: slices.Clone(p.notes)}
 	key := ""

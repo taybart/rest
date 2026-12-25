@@ -238,7 +238,7 @@ func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.Resp
 		return res, false, err
 	}
 	if mwRes, responded, err := s.runMiddleware(l, handler); err != nil || responded {
-		return mwRes, responded, err
+		return s.addImportMap(mwRes), responded, err
 	}
 
 	if err := ValidateRequest(handler.Expect, req); err != nil {
@@ -265,6 +265,7 @@ func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.Resp
 			return res, false, err
 		}
 		mapped, err := mapLuaResult(l, page)
+		mapped = s.addImportMap(mapped)
 		if err == nil {
 			keepPage, err = pages.IsInteractive(l)
 		}
@@ -283,6 +284,7 @@ func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.Resp
 			return res, false, fmt.Errorf("handler fn must return a response table or markup element%s", returnedHint(l.Get(-1)))
 		}
 		mapped, err := mapLuaResult(l, l.Get(-1))
+		mapped = s.addImportMap(mapped)
 		if err == nil && cache != nil {
 			cache.store(handler, cacheKey, &mapped, false, acceptsGzip(req))
 		}

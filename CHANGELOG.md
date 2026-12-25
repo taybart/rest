@@ -51,7 +51,8 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
   `-e key` gets the key from the password. See "One file" in
   doc/SERVER.md.
 - **`corvid = true`** in a `server` block serves the corvid js library, which is
-  built into rest, at `/corvid.js`. Packed servers keep the version they were
+  built into rest, and adds an import map to pages, so scripts can import
+  `@taybart/corvid` and its modules (ex. `@taybart/corvid/qr`). Packed servers keep the version they were
   packed with, and static exports include it. See "Corvid" in doc/SERVER.md.
 
 ### Breaking changes

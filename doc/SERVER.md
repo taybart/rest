@@ -100,7 +100,8 @@ server {
     directory = "./test"
     # should this be treated as a single page application (ie frontend routing) by returning index.html instead of 404 (default false)
     spa = true
-    # serve the corvid js library at /corvid.js (default false, see Corvid below)
+    # serve the corvid js library, for import ... from '@taybart/corvid' (default
+    # false, see Corvid below)
     corvid = true
     # forward every request no handler matches to another server (see Proxying below)
     # proxy = "localhost:8081"
@@ -164,19 +165,31 @@ server {
 ### Corvid (`corvid = true`)
 
 `corvid = true` serves [corvid](https://github.com/taybart/corvid), which is built
-into rest, at `/corvid.js` (about 7KB, gzipped):
+into rest, and lets pages import it by its package name:
 
 ```html
 <script type="module">
-  import { dom, network } from '/corvid.js'
+  import { dom, network } from '@taybart/corvid'
+  import { QR } from '@taybart/corvid/qr'
+  import { onDarkMode } from '@taybart/corvid/style'
 </script>
 ```
 
-- It's everything except `qr`.
-- It comes before a `corvid.js` in `directory`.
+- Its modules are `dom`, `ls`, `network`, `qr`, `strings`, `style`, and `utils`. Only the
+  ones a page uses are loaded, 13KB for all of them (gzipped).
+- The names come from an import map, which is added to every html page a handler
+  returns (ones with a `<head>`). If a page has its own, corvid is added to that,
+  since some browsers only use the first one. One that already has
+  `@taybart/corvid` is left alone.
+- Files in `directory` are sent as they are, without an import map. Use the paths
+  there: `/corvid.js` is `@taybart/corvid`, and `/corvid/qr.js` is
+  `@taybart/corvid/qr`.
+- A strict `Content-Security-Policy` blocks import maps, because they're inline. Use
+  the paths there too.
+- Its files come before ones with the same path in `directory`.
 - The version is the one in the rest that's running, so it can change when rest is
   updated. A [packed server](#one-file--e-zzz) keeps the one it was packed with.
-- `-e static` writes it to `corvid.js`.
+- `-e static` writes its files too.
 
 ### Precompressed files
 

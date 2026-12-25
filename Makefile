@@ -16,7 +16,8 @@ serve-wasm: wasm
 
 # Update the corvid that's in rest (corvid = true) from a build of ../corvid
 corvid:
-	gzip -9nc ../corvid/dist/bundle/corvid.bundle.js > corvid/corvid.js.gz
+	rm -f corvid/js/*.js.gz
+	for f in ../corvid/dist/*.js; do gzip -9nc "$$f" > "corvid/js/$$(basename "$$f").gz"; done
 
 # Regenerate gomod2nix.toml after changing go.mod/go.sum
 # (uses nix if installed, otherwise a python equivalent that only needs go)

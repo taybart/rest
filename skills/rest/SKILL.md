@@ -300,7 +300,7 @@ server {
   quiet     = false
   # directory = "./public"  # with handlers: serves whatever no handler matches
   # spa       = true
-  # corvid    = true  # serve the built in corvid js library: import { dom } from '/corvid.js'
+  # corvid    = true  # built in corvid js library, w/ an import map: import { dom } from '@taybart/corvid', '@taybart/corvid/qr', ... (static files: '/corvid.js', '/corvid/qr.js')
   # tls       = "./keys/site.com" # expects .key and .crt
   # tailscale = true
 

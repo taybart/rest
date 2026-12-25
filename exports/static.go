@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/taybart/rest/corvid"
 	"github.com/taybart/rest/pack"
 	"github.com/taybart/rest/server"
 )
@@ -143,8 +142,8 @@ func ToStatic(s *server.Server, opts StaticOptions) error {
 	if len(pages) == 0 {
 		return errors.New("static: no pages to export (GET handlers w/o path params, or w/ export = [...])")
 	}
-	if s.Config.Corvid {
-		pages = append(pages, StaticPage{Path: corvid.Path, File: StaticFile(corvid.Path)})
+	for _, path := range s.CorvidPaths() {
+		pages = append(pages, StaticPage{Path: path, File: StaticFile(path)})
 	}
 	// w/o a base_url, requests are just a path (so rest.req.url is too, and
 	// pages can leave out canonical links instead of linking to localhost)

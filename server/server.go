@@ -148,6 +148,9 @@ type Server struct {
 	ws wsHub
 	// dev mode (see dev.go), nil without it
 	dev *devMode
+	// corvid = true (see corvid.go): its import map, and the paths it's at
+	corvidMap   map[string]string
+	corvidPaths []string
 }
 
 type Config struct {
@@ -176,7 +179,8 @@ type Config struct {
 	Handlers    []*Handler     `hcl:"handler,block"`
 	Jobs        []*Job         `json:"jobs,omitempty" hcl:"job,block"`
 	SPA         bool           `hcl:"spa,optional"`
-	// Corvid serves the corvid js library at /corvid.js (see corvid.go)
+	// Corvid serves the corvid js library, and adds an import map for it to
+	// pages (see corvid.go)
 	Corvid bool    `json:"corvid,omitempty" hcl:"corvid,optional"`
 	Export *Export `json:"export,omitempty" hcl:"export,block"`
 	Pack   *Pack   `json:"-" hcl:"pack,block"`

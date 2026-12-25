@@ -17,7 +17,6 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/taybart/log"
 	"github.com/taybart/midnight/pages"
-	"github.com/taybart/rest/corvid"
 	"github.com/taybart/rest/pack"
 )
 
@@ -43,9 +42,7 @@ func (s *Server) Routes(server *http.Server) {
 		s.dev.routes(s.Router)
 	}
 	if s.Config.Corvid {
-		if fn, err := s.corvidHandler(); err == nil {
-			s.Router.HandleFunc("GET "+corvid.Path, fn)
-		} else if s.setupErr == nil {
+		if err := s.corvidRoutes(); err != nil && s.setupErr == nil {
 			s.setupErr = err
 		}
 	}
