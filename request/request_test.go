@@ -26,3 +26,29 @@ func TestBuildKeepsInlineQuery(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildBasicAuth(t *testing.T) {
+	cases := []struct {
+		auth, user, pass string
+	}{
+		{"user:pass", "user", "pass"},
+		{"user:p:ss", "user", "p:ss"},
+		{"user:", "user", ""},
+	}
+	for _, c := range cases {
+		r := request.Request{Method: "GET", URL: "http://x/", BasicAuth: c.auth}
+		built, err := r.Build()
+		if err != nil {
+			t.Errorf("%q: %v", c.auth, err)
+			continue
+		}
+		if user, pass, _ := built.BasicAuth(); user != c.user || pass != c.pass {
+			t.Errorf("%q: got user %q pass %q, want %q %q", c.auth, user, pass, c.user, c.pass)
+		}
+	}
+
+	r := request.Request{Method: "GET", URL: "http://x/", BasicAuth: "user"}
+	if _, err := r.Build(); err == nil {
+		t.Error("expected an error without a colon")
+	}
+}

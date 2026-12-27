@@ -92,11 +92,12 @@ func (r *Request) Build() (*http.Request, error) {
 		}
 	}
 	if r.BasicAuth != "" {
-		ba := strings.Split(r.BasicAuth, ":")
-		if len(ba) != 2 {
+		// only the first colon separates them, passwords can have more
+		user, pass, ok := strings.Cut(r.BasicAuth, ":")
+		if !ok {
 			return nil, fmt.Errorf("malformed basic auth value should be -> user:password")
 		}
-		req.SetBasicAuth(ba[0], ba[1])
+		req.SetBasicAuth(user, pass)
 	}
 
 	if r.BearerToken != "" {

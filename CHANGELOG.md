@@ -28,6 +28,8 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
 
 - A `Host` in a request's `headers` is sent. It was ignored, and the url's host
   was sent instead. The `go` export had the same problem.
+- `basic_auth` works with a password that has a `:` in it. It was a "malformed
+  basic auth" error, only the exports accepted it.
 
 ## [v0.14.0](https://github.com/taybart/rest/releases/tag/v0.14.0) - 2026-12-24
 
