@@ -102,9 +102,11 @@ func (s *Server) runJob(ctx context.Context, job *Job) (err error) {
 
 	l := restlua.NewState()
 	defer l.Close()
-	if err := s.setupScript(l, luaconv.MapToTable(l, s.setupCtx)); err != nil {
+	stop, err := s.setupScript(l, luaconv.MapToTable(l, s.setupCtx))
+	if err != nil {
 		return err
 	}
+	defer stop()
 	l.SetContext(ctx)
 	err = execute(l, job.Fn, job.Lang)
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
@@ -114,16 +116,16 @@ func (s *Server) runJob(ctx context.Context, job *Job) (err error) {
 }
 
 // setupScript sets the globals of a script that isn't for a request (setup and
-// jobs): the modules, kv, and rest, without rest.req
-func (s *Server) setupScript(l *lua.LState, ctx *lua.LTable) error {
+// jobs): the modules, kv, and rest, without rest.req. Call stop when it's done.
+func (s *Server) setupScript(l *lua.LState, ctx *lua.LTable) (stop func(), err error) {
 	if err := restlua.RegisterModules(l); err != nil {
-		return err
+		return nil, err
 	}
 	s.kvCacheLoader(l)
 	rest := l.NewTable()
 	l.SetGlobal("rest", rest)
 	restlua.SetCtx(l, rest, ctx)
-	restlua.SetRequester(l, rest, s.Config.Requester)
+	stop = restlua.SetRequester(l, rest, s.Config.Requester)
 	s.setWS(l, rest)
-	return nil
+	return stop, nil
 }

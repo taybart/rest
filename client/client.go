@@ -206,7 +206,8 @@ func (c *Client) RunContext(ctx context.Context, r request.Request) (*restlua.Re
 	var res *http.Response
 	var body []byte
 	var entry *cacheEntry
-	if r.CacheTTL > 0 && c.Cache != nil {
+	join := restlua.JoinsRequests(ctx) && (req.Method == http.MethodGet || req.Method == http.MethodHead)
+	if (r.CacheTTL > 0 || join) && c.Cache != nil {
 		res, body, entry, err = c.Cache.get(reqCtx, cacheKey(req, r.Body, c.client.Jar), r.CacheTTL, req, send)
 	} else {
 		res, body, err = send(reqCtx)

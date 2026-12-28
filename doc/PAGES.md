@@ -142,6 +142,25 @@ server {
   so fetch in the page script (once per page load) or in actions (to refresh),
   and pass what was fetched to components as props. If a component has to
   fetch, keep it in its `state`: `if !s.item { s.item = rest.request(...) }`.
+- **At the same time**: `rest.request_async` takes the same arguments, but returns
+  right away, so a page can have several requests running. `:await()` waits for
+  one, and returns what `rest.request` would (again, if it's called again).
+  `:ready()` is whether it's done.
+
+  ```midnight
+  local item, news = rest.request_async('hn::item', { id = id }), rest.request_async('hn::frontpage')
+  local res = assert(item:await())
+  ```
+
+  - Start them at the top of the page, and `await` them in the components that use
+    them (ex. in a `<Loading>`).
+  - Identical `GET`s (method, url, headers, cookies, and body) running at the same
+    time are sent once, also for different visitors, and each caller gets the
+    response (or the error). For `rest.request`, `cache` does that.
+  - It gets a copy of `rest.ctx` when it starts. What its `after` hook sets is in
+    `rest.ctx` after the first `await`.
+  - What's still running when the script (or page) is done is cancelled, so always
+    `await` a request that has to finish.
 - **`ctx`**: `rest.ctx` is what request blocks see as `ctx`. Each request has
   its own (so requests running at the same time don't see each other's),
   starting from what `setup` set (ex. a token it got at startup, see

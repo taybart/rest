@@ -110,14 +110,15 @@ func (s *Server) RunLuaSetup() error {
 	l := restlua.NewState()
 	defer l.Close()
 
-	if err := s.setupScript(l, l.NewTable()); err != nil {
+	stop, err := s.setupScript(l, l.NewTable())
+	if err != nil {
 		return err
 	}
+	defer stop()
 	if err := execute(l, s.Config.Setup, s.Config.SetupLang); err != nil {
 		return err
 	}
 	// what setup left in rest.ctx is where every request's ctx starts
-	var err error
 	s.setupCtx, err = restlua.CtxValues(l)
 	return err
 }
@@ -143,23 +144,24 @@ func (s *Server) findMiddleware(name string) (*Middleware, bool) {
 }
 
 // setupRequest sets the globals scripts get for a request (rest, kv)
-func (s *Server) setupRequest(l *lua.LState, req *http.Request, stateID string) error {
+// (stop it when the request is done, see restlua.SetRequester)
+func (s *Server) setupRequest(l *lua.LState, req *http.Request, stateID string) (stop func(), err error) {
 	if err := restlua.SetRestGlobal(l, req); err != nil {
-		return err
+		return nil, err
 	}
 	rest := l.GetGlobal("rest").(*lua.LTable)
 	if stateID != "" {
 		l.SetField(rest, "state", lua.LString(stateID))
 	}
 	if err := s.luaHelpers(l); err != nil {
-		return err
+		return nil, err
 	}
 	// (a new one per request, even in a kept state: nothing in it, ex. the user
 	// auth middleware found, can be left over from the last request)
 	restlua.SetCtx(l, rest, luaconv.MapToTable(l, s.setupCtx))
-	restlua.SetRequester(l, rest, s.Config.Requester)
+	stop = restlua.SetRequester(l, rest, s.Config.Requester)
 	s.setWS(l, rest)
-	return nil
+	return stop, nil
 }
 
 // runMiddleware runs the handler's middleware, true if one responded
@@ -242,9 +244,11 @@ func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.Resp
 	if isRefresh(req) {
 		l.SetContext(req.Context()) // (its time limit)
 	}
-	if err := s.setupRequest(l, req, stateID); err != nil {
+	stop, err := s.setupRequest(l, req, stateID)
+	if err != nil {
 		return res, false, err
 	}
+	defer stop()
 	if mwRes, responded, err := s.runMiddleware(l, handler); err != nil || responded {
 		return s.addImportMap(mwRes), responded, err
 	}

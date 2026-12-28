@@ -282,10 +282,16 @@ func (s *Server) HandleWS(handler *Handler) http.HandlerFunc {
 			return
 		}
 		l := restlua.NewState()
-		closeState := sync.OnceFunc(l.Close)
+		var stopRequests func()
+		closeState := sync.OnceFunc(func() {
+			if stopRequests != nil {
+				stopRequests()
+			}
+			l.Close()
+		})
 		defer closeState()
 
-		cbs, res, refused, err := s.runWSScript(l, handler, r)
+		cbs, res, refused, err := s.runWSScript(l, handler, r, &stopRequests)
 		if err != nil {
 			log.Error(err)
 			res, refused = Response{Status: http.StatusInternalServerError}, true
@@ -347,12 +353,13 @@ func (s *Server) HandleWS(handler *Handler) http.HandlerFunc {
 }
 
 // runWSScript runs the handler's middleware, expect, and ws script, true if
-// one of them refused the connection (w/ the response)
-func (s *Server) runWSScript(l *lua.LState, handler *Handler, r *http.Request) (cbs wsCallbacks, res Response, refused bool, err error) {
+// one of them refused the connection (w/ the response). stop is set to what
+// setupRequest returns, to call when l is done: its callbacks still use it.
+func (s *Server) runWSScript(l *lua.LState, handler *Handler, r *http.Request, stop *func()) (cbs wsCallbacks, res Response, refused bool, err error) {
 	if err := restlua.RegisterModules(l); err != nil {
 		return cbs, res, false, err
 	}
-	if err := s.setupRequest(l, r, ""); err != nil {
+	if *stop, err = s.setupRequest(l, r, ""); err != nil {
 		return cbs, res, false, err
 	}
 	if res, refused, err = s.runMiddleware(l, handler); err != nil || refused {

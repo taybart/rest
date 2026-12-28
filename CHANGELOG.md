@@ -17,6 +17,10 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
   shown right away, with a fallback for the slow part, which is sent once it's
   ready. `<Errored>` shows a fallback if it fails. See "Slow pages" in
   doc/PAGES.md.
+- **`rest.request_async`.** Like `rest.request`, but it returns a handle right away
+  (`handle:await()` returns the response), so scripts can run several requests at
+  once. Identical `GET`s that run at the same time, also for different visitors,
+  are sent once. See "Fetching data" in doc/PAGES.md.
 - **`stale` in handlers with `cache`.** `stale = "24h"` shows an expired page for
   that long, and replaces its content once a new one is ready, without a reload.
   If that fails, the old one stays. See "Caching pages" in doc/PAGES.md.

@@ -24,6 +24,8 @@ const DefaultCacheEntries = 1000
 // sent (method, url, headers, cookies, and body), only successful (2xx)
 // responses are kept, and concurrent requests for the same missing entry
 // share one request. It's safe for concurrent use.
+//
+// Requests without a ttl can use it only to share one (see restlua.JoinRequests).
 type Cache struct {
 	mu       sync.Mutex
 	max      int
@@ -126,12 +128,17 @@ func (e *cacheEntry) response(req *http.Request) *http.Response {
 
 // get returns the response for key, from the cache or from send (which is
 // only called once for concurrent gets of the same key).
-// The entry is nil if the response isn't cached.
+// The entry is nil if the response isn't cached. Without a ttl, it never is:
+// the request is only shared by what's waiting for it at the same time.
 //
 // Each get only waits until its own ctx is done. The shared request keeps
 // going while anything waits for it, so one caller giving up doesn't fail the
 // others.
 func (c *Cache) get(ctx context.Context, key string, ttl time.Duration, req *http.Request, send func(context.Context) (*http.Response, []byte, error)) (*http.Response, []byte, *cacheEntry, error) {
+	if ttl <= 0 {
+		// (not with ones that have a ttl, those need the response to be kept)
+		key = "join " + key
+	}
 	c.mu.Lock()
 	if e, ok := c.entries[key]; ok {
 		if time.Now().Before(e.expires) {
@@ -178,7 +185,7 @@ func (c *Cache) fly(ctx context.Context, f *flight, key string, ttl time.Duratio
 	f.res, f.body, f.err = send(ctx)
 	c.mu.Lock()
 	c.land(key, f)
-	if f.err == nil && f.res.StatusCode >= 200 && f.res.StatusCode < 300 {
+	if ttl > 0 && f.err == nil && f.res.StatusCode >= 200 && f.res.StatusCode < 300 {
 		f.entry = &cacheEntry{
 			status:  f.res.StatusCode,
 			proto:   f.res.Proto,
