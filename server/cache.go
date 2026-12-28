@@ -20,6 +20,9 @@ import (
 // tell (a script can read cookies, kv, the time, ...). So only plain 200s are
 // kept: not ones that set cookies, and not interactive pages (whose html has
 // the id of the visitor's own lua state).
+//
+// With `stale = "<duration>"`, a response is kept for that long after its ttl
+// too, to show while a new one is made (see stale.go).
 
 // A handler keeps at most cacheEntries responses, and cacheBytes of them
 // (the oldest are dropped first). Bodies worth compressing are kept gzipped:
@@ -33,6 +36,7 @@ const (
 type responseCache struct {
 	mu      sync.Mutex
 	ttl     time.Duration
+	stale   time.Duration // how long after ttl responses are still served
 	entries map[string]cachedResponse
 	bytes   int // of the entries' bodies
 	// warned about an interactive page (once)
@@ -43,10 +47,21 @@ type cachedResponse struct {
 	res     Response
 	gzipped bool // res.Body is gzipped
 	expires time.Time
+	// ownCacheControl is whether the script set Cache-Control (not store)
+	ownCacheControl bool
+	// once expired: closed when the refresh that's running is done (nil if none
+	// is), and when the next one can start (after one that failed)
+	refresh chan struct{}
+	retry   time.Time
 }
 
-func newResponseCache(ttl time.Duration) *responseCache {
-	return &responseCache{ttl: ttl, entries: map[string]cachedResponse{}}
+func newResponseCache(ttl, stale time.Duration) *responseCache {
+	return &responseCache{ttl: ttl, stale: stale, entries: map[string]cachedResponse{}}
+}
+
+// gone is whether a response is too old to serve, even as a stale one.
+func (c *responseCache) gone(e cachedResponse, now time.Time) bool {
+	return !now.Before(e.expires.Add(c.stale))
 }
 
 // responseCacheKey is the path, query (sorted), and the handler's vary
@@ -62,21 +77,29 @@ func responseCacheKey(h *Handler, req *http.Request) string {
 	return b.String()
 }
 
-// get returns a cached response: gzipped (with Content-Encoding) if it's
-// stored that way and the client accepts it.
-func (c *responseCache) get(key string, acceptGzip bool) (Response, bool) {
+// get returns the cached response for a key, which can be a stale one (see
+// stale.go).
+func (c *responseCache) get(key string) (cachedResponse, bool) {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	e, ok := c.entries[key]
-	if ok && !time.Now().Before(e.expires) {
+	if ok && c.gone(e, time.Now()) {
 		c.remove(key)
-		ok = false
+		return cachedResponse{}, false
 	}
-	c.mu.Unlock()
-	if !ok {
-		return Response{}, false
-	}
+	return e, ok
+}
+
+// response is what's sent for a cached response: gzipped (with
+// Content-Encoding) if it's stored that way and the client accepts it.
+func (e cachedResponse) response(acceptGzip bool) (Response, bool) {
 	res := e.res
 	res.Headers = maps.Clone(e.res.Headers)
+	if e.stale() && !e.ownCacheControl {
+		// (with the usual max-age, browsers would keep the old one even longer)
+		k, _ := headerKey(res.Headers, "Cache-Control")
+		res.Headers[k] = "no-cache"
+	}
 	if e.gzipped {
 		if acceptGzip {
 			res.Headers["Content-Encoding"] = "gzip"
@@ -109,7 +132,8 @@ func (c *responseCache) store(h *Handler, key string, res *Response, interactive
 	if res.Status != http.StatusOK || len(res.Cookies) > 0 {
 		return
 	}
-	if _, ok := headerKey(res.Headers, "Cache-Control"); !ok {
+	_, ownCacheControl := headerKey(res.Headers, "Cache-Control")
+	if !ownCacheControl {
 		if res.Headers == nil {
 			res.Headers = map[string]string{}
 		}
@@ -120,8 +144,9 @@ func (c *responseCache) store(h *Handler, key string, res *Response, interactive
 		res.Headers["Cache-Control"] = cc
 	}
 
-	stored := cachedResponse{res: *res}
+	stored := cachedResponse{res: *res, ownCacheControl: ownCacheControl}
 	stored.res.Headers = maps.Clone(res.Headers)
+	stored.res.sent = false // (to this visitor, not to the next ones)
 	if worthGzipping(res) {
 		if gz, err := gzipBytes(res.Body); err == nil {
 			stored.res.Body, stored.gzipped = gz, true
@@ -144,7 +169,7 @@ func (c *responseCache) store(h *Handler, key string, res *Response, interactive
 	if len(c.entries) >= cacheEntries || c.bytes+size > cacheBytes {
 		now := time.Now()
 		for k, e := range c.entries {
-			if !now.Before(e.expires) {
+			if c.gone(e, now) {
 				c.remove(k)
 			}
 		}

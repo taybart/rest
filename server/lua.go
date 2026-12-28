@@ -126,7 +126,11 @@ func (s *Server) RunLuaSetup() error {
 // response table, or a markup element (rendered as an HTML document).
 func mapLuaResult(l *lua.LState, v lua.LValue) (Response, error) {
 	res, err := pages.MapResult(l, v)
-	return Response{Status: res.Status, Headers: res.Headers, Cookies: res.Cookies, Body: json.RawMessage(res.Body)}, err
+	return fromPages(res), err
+}
+
+func fromPages(res pages.Response) Response {
+	return Response{Status: res.Status, Headers: res.Headers, Cookies: res.Cookies, Body: json.RawMessage(res.Body)}
 }
 
 func (s *Server) findMiddleware(name string) (*Middleware, bool) {
@@ -196,7 +200,7 @@ func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.Resp
 	if cache != nil && (req.Method == http.MethodGet || req.Method == http.MethodHead) {
 		cacheKey = responseCacheKey(handler, req)
 		if len(handler.Middleware) == 0 {
-			if cached, ok := cache.get(cacheKey, acceptsGzip(req)); ok {
+			if cached, ok := s.cached(handler, cacheKey, w, req); ok {
 				return cached, true, nil
 			}
 		}
@@ -216,7 +220,8 @@ func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.Resp
 		if handler.Page != "" {
 			// a page's state is only kept if it has actions (see pageIsInteractive)
 			defer func() {
-				if !keepPage {
+				// (nobody has the page of a refresh)
+				if !keepPage || isRefresh(req) {
 					s.states.Discard(id, state)
 				}
 			}()
@@ -234,6 +239,9 @@ func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.Resp
 		}
 	}
 
+	if isRefresh(req) {
+		l.SetContext(req.Context()) // (its time limit)
+	}
 	if err := s.setupRequest(l, req, stateID); err != nil {
 		return res, false, err
 	}
@@ -247,7 +255,7 @@ func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.Resp
 	}
 	// with middleware, it's run first (ex. auth), even for cached responses
 	if cache != nil && len(handler.Middleware) > 0 {
-		if cached, ok := cache.get(cacheKey, acceptsGzip(req)); ok {
+		if cached, ok := s.cached(handler, cacheKey, w, req); ok {
 			return cached, true, nil
 		}
 	}
@@ -264,15 +272,16 @@ func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.Resp
 		if err != nil {
 			return res, false, err
 		}
-		mapped, err := mapLuaResult(l, page)
-		mapped = s.addImportMap(mapped)
-		if err == nil {
-			keepPage, err = pages.IsInteractive(l)
+		mapped, interactive, failed, err := s.renderPage(l, handler, page, w, req)
+		if err != nil {
+			return mapped, true, err
 		}
-		if err == nil && cache != nil {
-			cache.store(handler, cacheKey, &mapped, keepPage, acceptsGzip(req))
+		// (a page that was sent before its actions were found reloads)
+		keepPage = interactive && !mapped.sent
+		if cache != nil && !failed {
+			cache.store(handler, cacheKey, &mapped, interactive, acceptsGzip(req))
 		}
-		return mapped, true, err
+		return mapped, true, nil
 	}
 
 	if handler.Fn != "" {
@@ -285,7 +294,8 @@ func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.Resp
 		}
 		mapped, err := mapLuaResult(l, l.Get(-1))
 		mapped = s.addImportMap(mapped)
-		if err == nil && cache != nil {
+		failed := s.logPageErrors(l, req)
+		if err == nil && cache != nil && !failed {
 			cache.store(handler, cacheKey, &mapped, false, acceptsGzip(req))
 		}
 		return mapped, true, err

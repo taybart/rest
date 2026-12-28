@@ -121,6 +121,8 @@ func (p *Parser) Server() (server.Config, error) {
 				return serv, fmt.Errorf("handler %s %s: vary needs cache", handler.Method, handler.Path)
 			} else if handler.BrowserCache != "" {
 				return serv, fmt.Errorf("handler %s %s: browser_cache needs cache", handler.Method, handler.Path)
+			} else if handler.Stale != "" {
+				return serv, fmt.Errorf("handler %s %s: stale needs cache", handler.Method, handler.Path)
 			}
 			if err := p.parseHandlerExport(handler); err != nil {
 				return serv, err
@@ -157,7 +159,7 @@ func (p *Parser) Server() (server.Config, error) {
 
 // parseHandlerCache checks a handler's `cache`, which only works for GET
 // handlers that run lua (fn or page), and not stateful ones, and its
-// `browser_cache` (the Cache-Control sent with them).
+// `browser_cache` (the Cache-Control sent with them) and `stale`.
 func parseHandlerCache(h *server.Handler) error {
 	ttl, err := time.ParseDuration(h.Cache)
 	switch {
@@ -171,6 +173,11 @@ func parseHandlerCache(h *server.Handler) error {
 		return fmt.Errorf("handler %s %s: cache doesn't work with stateful (each visitor has their own state)", h.Method, h.Path)
 	}
 	h.CacheTTL = ttl
+	if h.Stale != "" {
+		if h.StaleTTL, err = time.ParseDuration(h.Stale); err != nil || h.StaleTTL <= 0 {
+			return fmt.Errorf("handler %s %s: stale must be a duration (ex. \"24h\"), got %q", h.Method, h.Path, h.Stale)
+		}
+	}
 	if h.BrowserCache != "" {
 		bttl, err := time.ParseDuration(h.BrowserCache)
 		if err != nil || bttl < 0 {

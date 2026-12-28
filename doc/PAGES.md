@@ -15,6 +15,7 @@ for the syntax and runtime.
 - [Returning HTML](#returning-html)
 - [Pages (`page`)](#pages-page)
 - [Fetching data (`rest.request`)](#fetching-data-restrequest)
+- [Slow pages (`<Loading>`)](#slow-pages-loading)
 - [Caching pages (`cache`)](#caching-pages-cache)
 - [Stateful handlers](#stateful-handlers)
 - [Pages in Go apps](#pages-in-go-apps)
@@ -157,6 +158,40 @@ server {
   response's `:json()` is decoded once and shared (read-only) by every page,
   instead of each page keeping its own copy.
 
+## Slow pages (`<Loading>`)
+
+A page is sent once all of it is rendered, so one that waits for an api shows
+nothing until then. With `<Loading>`, the rest of the page is shown right away,
+with a fallback for the slow part. `<Errored>` shows a fallback if it fails:
+
+```midnight
+local { Loading, Errored, map } = require('midnight.markup')
+
+local Stories = () -> {
+  local stories = assert(rest.request('hn::frontpage')):json()
+  return <ul>{map(stories, (s) -> <li>{s.title}</li>)}</ul>
+}
+
+return <html><body>
+  <h1>news</h1>
+  <Errored fallback={<p>hacker news is down</p>}>
+    <Loading fallback={<p>loading...</p>}><Stories/></Loading>
+  </Errored>
+</body></html>
+```
+
+- The request has to be in a component in the `<Loading>`, not at the top of the
+  page's script.
+- `rest.request` returns its errors, `assert` makes them something `<Errored>` can
+  handle. Without `expect = 200` on the request, a `500` isn't an error.
+- If it's ready within 50ms (ex. a cached request), the page is sent whole.
+- The `<head>` is sent first, so it can't have anything from the slow part (ex. an
+  `og:title`).
+- Only browsers loading the page get it in parts (over https, or from localhost).
+  Crawlers, `curl`, static exports, etc. get the whole page.
+- Errors that `<Errored>` handled are logged, and that page isn't cached.
+- Interactive pages are always sent whole.
+
 ## Caching pages (`cache`)
 
 A page (or `fn`) that's the same for every visitor can be rendered once and
@@ -182,6 +217,19 @@ handler "GET" "/hn/post/{id}" {
   `no-cache`. Browsers can't be told to forget a page, so for a long `cache`
   (the server's is cleared on restart, ex. a deploy) keep `browser_cache`
   short.
+- `stale = "24h"` keeps a page for that long after `cache`, to show while a new
+  one is made: browsers show the old page right away, and its content is replaced
+  once the new one is ready, without a reload.
+  - Scroll, focus, and selections are kept. Content can still move, and scripts in
+    the new body don't run.
+  - If the new page fails (an error, an `<Errored>` fallback, or anything but a
+    `200`), the old one stays, and it's tried again after 10s. So a page stays up
+    while an api it uses is down.
+  - Anything that isn't a browser loading the page (crawlers, `curl`, a `fn`'s
+    json, ...) waits for the new one, for up to 10s, and then gets the old one.
+  - Refreshes run the middleware again (pages can use what it sets in
+    `rest.ctx`), so one that counts requests counts those too. A refresh can take
+    up to a minute.
 - Durations go up to hours (`"2400h"` for 100 days), there's no `d`.
 - It stacks with `cache` on request blocks: a page cached for 1m showing data
   cached for 5m can be up to 6m old.

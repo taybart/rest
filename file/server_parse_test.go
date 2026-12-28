@@ -86,6 +86,9 @@ func TestHandlerCacheValidation(t *testing.T) {
 		{`handler "GET" "/" { vary = ["Accept"]; fn = "return {}" }`, "vary needs cache"},
 		{`handler "GET" "/" { browser_cache = "1m"; fn = "return {}" }`, "browser_cache needs cache"},
 		{`handler "GET" "/" { cache = "1m"; browser_cache = "1d"; fn = "return {}" }`, "browser_cache must be a duration"},
+		{`handler "GET" "/" { stale = "1h"; fn = "return {}" }`, "stale needs cache"},
+		{`handler "GET" "/" { cache = "1m"; stale = "1d"; fn = "return {}" }`, "stale must be a duration"},
+		{`handler "GET" "/" { cache = "1m"; stale = "0s"; fn = "return {}" }`, "stale must be a duration"},
 		{`handler "GET" "/" { cache = "90s"; vary = ["Accept"]; fn = "return {}" }`, ""},
 	}
 	for _, c := range cases {

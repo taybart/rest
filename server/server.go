@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hashicorp/hcl/v2"
@@ -31,6 +32,8 @@ type Response struct {
 	Cookies []*http.Cookie    `json:"-"`
 	Body    json.RawMessage   `json:"body"`
 	BodyHCL hcl.Expression    `hcl:"body,optional"`
+	// sent is set if it was already sent, in parts (see page.go and stale.go)
+	sent bool
 }
 type Middleware struct {
 	Name string `json:"name" hcl:"name,label"`
@@ -63,12 +66,18 @@ type Handler struct {
 	// BrowserCache is the Cache-Control max-age sent with cached responses
 	// (default: Cache), "0s" sends no-cache. CacheControl is that header,
 	// set by the parser.
+	// Stale is how long after Cache a page is still shown, until a new one is
+	// ready and replaces it (see stale.go).
 	Cache        string        `json:"cache,omitempty" hcl:"cache,optional"`
+	Stale        string        `json:"stale,omitempty" hcl:"stale,optional"`
 	Vary         []string      `json:"vary,omitempty" hcl:"vary,optional"`
 	BrowserCache string        `json:"browser_cache,omitempty" hcl:"browser_cache,optional"`
 	CacheTTL     time.Duration `json:"-"`
+	StaleTTL     time.Duration `json:"-"`
 	CacheControl string        `json:"-"`
 	cache        *responseCache
+	// noStream is set once a page can't be sent in parts (see renderPage)
+	noStream atomic.Bool
 	// set on the POST handler rest adds for a page's actions
 	pageActions bool
 	Response    *Response `hcl:"response,block"`

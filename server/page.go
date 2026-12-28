@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/taybart/log"
+	lua "github.com/taybart/midnight"
 	"github.com/taybart/midnight/pages"
 )
 
@@ -54,6 +56,54 @@ func checkPages(handlers []*Handler) error {
 		}
 	}
 	return nil
+}
+
+// renderPage renders a mounted page. If a browser is loading it and it takes a
+// while, it's sent in parts (see pages.Stream), and the response, which is
+// still the whole page, is marked as sent. failed is whether part of it failed
+// (which is logged), so it shouldn't be cached.
+func (s *Server) renderPage(l *lua.LState, handler *Handler, page lua.LValue, w http.ResponseWriter, req *http.Request) (res Response, interactive, failed bool, err error) {
+	if w == nil || !pages.CanStream(req) || handler.noStream.Load() {
+		if res, err = mapLuaResult(l, page); err != nil {
+			return res, false, false, err
+		}
+		interactive, err = pages.IsInteractive(l)
+		return s.addImportMap(res), interactive, s.logPageErrors(l, req), err
+	}
+	streamed, err := pages.Stream(l, page, w, pages.StreamOptions{
+		Edit: func(first pages.Response) pages.Response {
+			res := s.addImportMap(fromPages(first))
+			if s.dev != nil {
+				res = s.dev.inject(res)
+			}
+			first.Headers, first.Body = res.Headers, res.Body
+			return first
+		},
+		OnError: func(err error) { s.logPageError(req, err) },
+	})
+	if err != nil {
+		return Response{}, false, false, err
+	}
+	if streamed.Sent && streamed.Interactive {
+		handler.noStream.Store(true)
+	}
+	res = s.addImportMap(fromPages(streamed.Response))
+	res.sent = streamed.Sent
+	return res, streamed.Interactive, streamed.Failed, nil
+}
+
+func (s *Server) logPageError(req *http.Request, err error) {
+	log.Errorf("%s%s %s: %v\n", s.logPrefix(), req.Method, req.URL.Path, err)
+}
+
+// logPageErrors logs the errors that an <Errored> of the page that was just
+// rendered handled, and returns whether there were any.
+func (s *Server) logPageErrors(l *lua.LState, req *http.Request) bool {
+	errs := pages.Errors(l)
+	for _, err := range errs {
+		s.logPageError(req, err)
+	}
+	return len(errs) > 0
 }
 
 // dispatchScript runs an action of a page handler, from a request body

@@ -113,7 +113,7 @@ func (s *Server) registerHandlerFns(fallback http.HandlerFunc) {
 	rootRegistered := false
 	for _, handler := range s.Config.Handlers {
 		if handler.CacheTTL > 0 && s.dev == nil { // (dev mode doesn't cache)
-			handler.cache = newResponseCache(handler.CacheTTL)
+			handler.cache = newResponseCache(handler.CacheTTL, handler.StaleTTL)
 		}
 		pattern := handlerPattern(handler)
 		if pattern == "/" {
@@ -174,6 +174,9 @@ func (s *Server) CustomHandlerFn(handler *Handler) http.HandlerFunc {
 				return
 			}
 			if handled {
+				if res.sent {
+					return
+				}
 				if s.dev != nil {
 					res = s.dev.inject(res)
 				}

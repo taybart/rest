@@ -131,6 +131,9 @@ server {
         # how long browsers keep it (the Cache-Control max-age, default: cache),
         # "0s" makes them check every time (ex. a long cache, cleared on restart)
         # browser_cache = "0s"
+        # for this long after cache, show the old page while a new one is made, which
+        # then replaces its content (see PAGES.md)
+        # stale = "24h"
         # or serve an interactive page, written with midnight markup (see PAGES.md)
         # page = <<-MIDNIGHT
         #   return <App/>
