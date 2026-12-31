@@ -25,6 +25,8 @@ Wants=network-online.target
 [Service]
 WorkingDirectory=/var/www/%i
 ExecStart=/usr/local/bin/rest -s -f . --no-color
+# the site's name in the journal, instead of "rest"
+SyslogIdentifier=%i
 Restart=on-failure
 RestartSec=2
 DynamicUser=yes

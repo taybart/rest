@@ -39,6 +39,8 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
 
 ### Changed
 
+- The `-e systemd` unit logs with the site's name instead of `rest`
+  (`SyslogIdentifier=%i`). Export and install it again to get that.
 - `directory` doesn't serve dotfiles (ex. `.env`, `.git/`) except in
   `/.well-known/`, and a folder without an `index.html` is a `404` instead of a
   list of its files. See "Hidden files" in doc/SERVER.md.

@@ -786,7 +786,7 @@ sudo systemctl daemon-reload
 # per site: copy the site folder to /var/www/site.com, then
 sudo systemctl enable --now rest@site.com
 
-journalctl -u rest@site.com -f # logs
+journalctl -u rest@site.com -f # logs (each line has the site's name)
 ```
 
 The unit runs as a `DynamicUser` with `ProtectHome=yes`, so the binary can't be in a home folder (ex. `/root/go/bin`) and files under `/var/www/site.com` need to be world readable. It restarts on failure. Deploying is copying the folder and running `systemctl restart rest@site.com`. Compressing `directory` files ahead of time (see [Precompressed files](#precompressed-files)) before copying means they aren't compressed per request.

@@ -41,6 +41,7 @@ func TestSystemdExport(t *testing.T) {
 		"Description=rest server: %i\n",
 		"WorkingDirectory=/var/www/%i\n",
 		"ExecStart=/usr/local/bin/rest -s -f . --no-color\n",
+		"SyslogIdentifier=%i\n",
 		"WantedBy=multi-user.target\n",
 	} {
 		if !strings.Contains(got, line) {
