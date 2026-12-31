@@ -294,8 +294,12 @@ func (s *Server) HandleWS(handler *Handler) http.HandlerFunc {
 		cbs, res, refused, err := s.runWSScript(l, handler, r, &stopRequests)
 		if err != nil {
 			log.Error(err)
-			res, refused = Response{Status: http.StatusInternalServerError}, true
-			if s.dev != nil {
+			var large bool
+			if res, large = tooLarge(err); !large {
+				res = Response{Status: http.StatusInternalServerError}
+			}
+			refused = true
+			if s.dev != nil && !large {
 				res = s.dev.errorResponse(r, err)
 			}
 		}

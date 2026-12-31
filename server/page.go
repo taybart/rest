@@ -93,6 +93,9 @@ func (s *Server) renderPage(l *lua.LState, handler *Handler, page lua.LValue, w 
 }
 
 func (s *Server) logPageError(req *http.Request, err error) {
+	if abandoned(req, err) {
+		return
+	}
 	log.Errorf("%s%s %s: %v\n", s.logPrefix(), req.Method, req.URL.Path, err)
 }
 

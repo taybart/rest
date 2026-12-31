@@ -16,7 +16,7 @@ import (
 //	local a, b = rest.request_async('a'), rest.request_async('b')
 //	local res, err = a:await() -- what rest.request returns
 //
-// The request runs in a goroutine, w/o the script's lua state (its after hook
+// The request runs in a goroutine, without the script's lua state (its after hook
 // has its own): it gets a copy of rest.ctx when it starts, and what it changed
 // is set in rest.ctx by the first await.
 //

@@ -161,6 +161,13 @@ func VerifyJWT(token, secret string, opts JWTOptions) (map[string]any, map[strin
 		return nil, nil, fmt.Errorf("unexpected jwt algorithm %q (expected %q)", alg, opts.Algorithm)
 	}
 
+	// The token picks its algorithm. With a public key, which isn't a secret,
+	// anyone could sign one as if the key was an HMAC secret.
+	// (not pem.Decode: an indented key doesn't decode, but is just as public)
+	if opts.Algorithm == "" && strings.HasPrefix(alg, "HS") && strings.Contains(secret, "-----BEGIN ") {
+		return nil, nil, fmt.Errorf("unexpected jwt algorithm %q for a PEM key", alg)
+	}
+
 	sigBytes, err := base64.RawURLEncoding.DecodeString(parts[2])
 	if err != nil {
 		return nil, nil, fmt.Errorf("invalid jwt signature encoding: %w", err)

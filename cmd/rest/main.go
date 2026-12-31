@@ -114,6 +114,10 @@ func run() error {
 	if err := a.Marshal(&c); err != nil {
 		return err
 	}
+	if c.Version {
+		printVersion()
+		return nil
+	}
 	log.UseColors(!c.NoColor)
 	if c.Verbose {
 		log.SetLevel(log.TRACE)

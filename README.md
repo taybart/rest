@@ -122,6 +122,8 @@ there are other options like a "loop" see [docs/CLIENT.md](doc/CLIENT.md) for mo
 rest -h
 		=== Rest Easy ===
 CLI:
+    --version:
+	Print the version, and the commit it was built from
     --no-color, -nc:
 	No colors
 Server:

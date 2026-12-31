@@ -13,10 +13,10 @@ import (
 
 func usage(u args.Usage) {
 	cli := []string{
-		"no-color", "list", "flags",
+		"version", "no-color", "list", "flags",
 	}
 	server := []string{
-		"addr", "serve", "dir", "spa", "file", "dev",
+		"addr", "serve", "dir", "spa", "listing", "file", "dev",
 		"proxy", "cors", "response", "tls", "tailscale", "quiet", "new",
 	}
 	client := []string{
@@ -43,6 +43,10 @@ var (
 		About:   "all the rest",
 		Args: map[string]*args.Arg{
 			/*** cli ***/
+			"version": {
+				Help:    "Print the version, and the commit it was built from",
+				Default: false,
+			},
 			"no-color": {
 				Short:   "nc",
 				Help:    "No colors",
@@ -112,6 +116,11 @@ var (
 				Default: false,
 			},
 
+			"listing": {
+				Help:    "List the files of folders without an index.html (never dotfiles)",
+				Default: false,
+			},
+
 			/*** client ***/
 			"file": {
 				Short: "f",
@@ -167,6 +176,7 @@ var (
 
 	c = struct {
 		// cli
+		Version bool `arg:"version"`
 		NoColor bool `arg:"no-color"`
 		Quiet   bool `arg:"quiet"`
 		Verbose bool `arg:"verbose"`
@@ -182,6 +192,7 @@ var (
 		TLS       string `arg:"tls"`
 		Tailscale bool   `arg:"tailscale"`
 		SPA       bool   `arg:"spa"`
+		Listing   bool   `arg:"listing"`
 		Dev       bool   `arg:"dev"`
 
 		// client
@@ -207,6 +218,7 @@ var serverFlags = map[string]string{
 	"dir":       "directory",
 	"cors":      "cors",
 	"spa":       "spa",
+	"listing":   "listing",
 	"tls":       "tls",
 	"tailscale": "tailscale",
 	"quiet":     "quiet",

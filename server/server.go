@@ -68,9 +68,12 @@ type Handler struct {
 	// set by the parser.
 	// Stale is how long after Cache a page is still shown, until a new one is
 	// ready and replaces it (see stale.go).
-	Cache        string        `json:"cache,omitempty" hcl:"cache,optional"`
-	Stale        string        `json:"stale,omitempty" hcl:"stale,optional"`
-	Vary         []string      `json:"vary,omitempty" hcl:"vary,optional"`
+	Cache string   `json:"cache,omitempty" hcl:"cache,optional"`
+	Stale string   `json:"stale,omitempty" hcl:"stale,optional"`
+	Vary  []string `json:"vary,omitempty" hcl:"vary,optional"`
+	// CacheQuery are the query params that a cached handler uses: it doesn't see
+	// others, and they aren't in the cache key. nil is all of them, empty is none.
+	CacheQuery   []string      `json:"cache_query,omitempty" hcl:"cache_query,optional"`
 	BrowserCache string        `json:"browser_cache,omitempty" hcl:"browser_cache,optional"`
 	CacheTTL     time.Duration `json:"-"`
 	StaleTTL     time.Duration `json:"-"`
@@ -162,6 +165,8 @@ type Server struct {
 	setupErr error
 	// lua states of stateful handlers (set up by Routes)
 	states *pages.StateStore
+	// has an item for each request running lua (max_renders), nil without a limit
+	renders chan struct{}
 	// websocket connections, by topic (see ws.go)
 	ws wsHub
 	// dev mode (see dev.go), nil without it
@@ -184,11 +189,17 @@ type Config struct {
 	// limits for stateful handlers (see state.go): the max number of states
 	// (default 1000) and how long unused ones are kept (ex. "10m", default
 	// 30m)
-	MaxStates int       `json:"max_states,omitempty" hcl:"max_states,optional"`
-	StateTTL  string    `json:"state_ttl,omitempty" hcl:"state_ttl,optional"`
-	Response  *Response `hcl:"response,block"`
-	Cors      bool      `hcl:"cors,optional"`
-	TLS       string    `hcl:"tls,optional"`
+	MaxStates int    `json:"max_states,omitempty" hcl:"max_states,optional"`
+	StateTTL  string `json:"state_ttl,omitempty" hcl:"state_ttl,optional"`
+	// MaxRenders is how many requests can run lua at once (0 is no limit), see
+	// limits.go
+	MaxRenders int `json:"max_renders,omitempty" hcl:"max_renders,optional"`
+	// MaxBody is the biggest request body that's read (ex. "50MB", default
+	// "10MB", "0" is no limit), see limits.go
+	MaxBody  string    `json:"max_body,omitempty" hcl:"max_body,optional"`
+	Response *Response `hcl:"response,block"`
+	Cors     bool      `hcl:"cors,optional"`
+	TLS      string    `hcl:"tls,optional"`
 	// serve https with this machine's tailscale cert (needs the tailscale cli)
 	Tailscale   bool           `hcl:"tailscale,optional"`
 	Setup       string         `hcl:"setup,optional"`
@@ -198,6 +209,8 @@ type Config struct {
 	Handlers    []*Handler     `hcl:"handler,block"`
 	Jobs        []*Job         `json:"jobs,omitempty" hcl:"job,block"`
 	SPA         bool           `hcl:"spa,optional"`
+	// Listing lists the files of folders without an index.html (see files.go)
+	Listing bool `json:"listing,omitempty" hcl:"listing,optional"`
 	// Corvid serves the corvid js library, and adds an import map for it to
 	// pages (see corvid.go)
 	Corvid bool    `json:"corvid,omitempty" hcl:"corvid,optional"`

@@ -7,6 +7,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -75,6 +76,25 @@ func responseCacheKey(h *Handler, req *http.Request) string {
 		b.WriteString("\n" + strings.ToLower(name) + ": " + strings.Join(req.Header.Values(name), ", "))
 	}
 	return b.String()
+}
+
+// onlyQuery is req with only these query params. The script gets it too, so what
+// isn't in the cache key can't end up in a response others get.
+func onlyQuery(req *http.Request, names []string) *http.Request {
+	if req.URL.RawQuery == "" {
+		return req
+	}
+	all, kept := req.URL.Query(), url.Values{}
+	for _, name := range names {
+		if vals, ok := all[name]; ok {
+			kept[name] = vals
+		}
+	}
+	u := *req.URL
+	u.RawQuery = kept.Encode()
+	req = req.WithContext(req.Context()) // (a copy)
+	req.URL = &u
+	return req
 }
 
 // get returns the cached response for a key, which can be a stale one (see

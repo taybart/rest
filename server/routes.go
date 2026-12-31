@@ -37,6 +37,9 @@ func (s *Server) Routes(server *http.Server) {
 			panic(fmt.Errorf("invalid state_ttl %q: %w", s.Config.StateTTL, err))
 		}
 	}
+	if s.Config.MaxRenders > 0 {
+		s.renders = make(chan struct{}, s.Config.MaxRenders)
+	}
 	s.states = pages.NewStateStore(s.Config.MaxStates, ttl)
 	if s.dev != nil {
 		s.dev.routes(s.Router)
@@ -68,8 +71,8 @@ func (s *Server) Routes(server *http.Server) {
 	// it with __quit__. (POST only, so a link preview or a prefetch can't.)
 	s.Router.HandleFunc("POST /__quit__", s.HandleQuit(server))
 	s.Router.HandleFunc("/__ws__", s.HandleWSEcho("*"))
-	s.Router.HandleFunc("/__echo__", s.logged(gzipHandler(s.HandleEcho())))
-	s.Router.HandleFunc("/", s.logged(gzipHandler(s.HandleRoot())))
+	s.Router.HandleFunc("/__echo__", s.logged(gzipHandler(s.limitBody(s.HandleEcho()))))
+	s.Router.HandleFunc("/", s.logged(gzipHandler(s.limitBody(s.HandleRoot()))))
 }
 
 // logged logs fn's requests, unless the server is quiet.
@@ -124,16 +127,20 @@ func (s *Server) registerHandlerFns(fallback http.HandlerFunc) {
 		}
 		switch {
 		case handler.WS:
-			s.Router.HandleFunc(pattern, s.HandleWS(handler))
+			s.Router.HandleFunc(pattern, s.limitBody(s.HandleWS(handler)))
 		default:
-			s.Router.HandleFunc(pattern, s.logged(gzipHandler(s.CustomHandlerFn(handler))))
+			serve := s.CustomHandlerFn(handler)
+			if handler.readsBody() {
+				serve = s.limitBody(serve)
+			}
+			s.Router.HandleFunc(pattern, s.logged(gzipHandler(serve)))
 		}
 		if handler.Page != "" {
 			actions := pageActionsHandler(handler)
 			if !s.Config.Quiet {
 				log.Infof("registering page actions %s%s%s\n", log.Blue, handlerPattern(actions), log.Reset)
 			}
-			s.Router.HandleFunc(handlerPattern(actions), s.logged(gzipHandler(s.CustomHandlerFn(actions))))
+			s.Router.HandleFunc(handlerPattern(actions), s.logged(gzipHandler(s.limitBody(s.CustomHandlerFn(actions)))))
 		}
 	}
 	if rootRegistered {
@@ -162,15 +169,7 @@ func (s *Server) CustomHandlerFn(handler *Handler) http.HandlerFunc {
 			// validation runs inside the pipeline, after middleware
 			res, handled, err := s.RunLuaPipeline(handler, r, w)
 			if err != nil {
-				// a script error is the server's (the error is only logged, it
-				// can have script source in it, except in dev mode, where the
-				// browser shows it too)
-				log.Error(err)
-				if s.dev != nil {
-					writeHandlerResponse(w, s.dev.errorResponse(r, err))
-					return
-				}
-				w.WriteHeader(http.StatusInternalServerError)
+				s.scriptFailed(w, r, err)
 				return
 			}
 			if handled {
@@ -185,7 +184,11 @@ func (s *Server) CustomHandlerFn(handler *Handler) http.HandlerFunc {
 			}
 		} else if err := ValidateRequest(handler.Expect, r); err != nil {
 			log.Warnf("%s %s: %v\n", r.Method, r.URL.Path, err)
-			writeHandlerResponse(w, validationResponse(err))
+			res, ok := tooLarge(err)
+			if !ok {
+				res = validationResponse(err)
+			}
+			writeHandlerResponse(w, res)
 			return
 		}
 		if proxy != nil {
@@ -240,6 +243,7 @@ func (s *Server) HandleDir() http.HandlerFunc {
 		}
 		root = http.Dir(d)
 	}
+	root = siteFiles{root, s.Config.Listing}
 	files := http.FileServer(root)
 	return func(w http.ResponseWriter, r *http.Request) {
 		// file downloads can take arbitrarily long, drop the server-wide write deadline
@@ -293,6 +297,10 @@ func (s *Server) HandleEcho() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
+			if res, ok := tooLarge(err); ok {
+				writeHandlerResponse(w, res)
+				return
+			}
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
@@ -313,6 +321,10 @@ func (s *Server) HandleRoot() http.HandlerFunc {
 		if !s.Config.Quiet {
 			dump, err := httputil.DumpRequest(r, true)
 			if err != nil {
+				if res, ok := tooLarge(err); ok {
+					writeHandlerResponse(w, res)
+					return
+				}
 				http.Error(w, fmt.Sprint(err), http.StatusInternalServerError)
 				return
 			}

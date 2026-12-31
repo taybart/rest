@@ -25,8 +25,25 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
   that long, and replaces its content once a new one is ready, without a reload.
   If that fails, the old one stays. See "Caching pages" in doc/PAGES.md.
 
+- **`--version`** prints the version, and the commit it was built from.
+- **`max_body` in `server`.** Request bodies over it (default `"10MB"`) get a
+  `413`. There was no limit, so one request could use all of the memory. See
+  "Limits" in doc/SERVER.md.
+- **`max_renders` in `server`.** How many requests can run lua at once, others wait
+  up to 5 seconds, then get a `503`. No limit by default. See "Limits" in doc/SERVER.md.
+- **`cache_query` in handlers with `cache`.** The only query params the handler uses
+  (`[]` for none), so made up ones (`?x=1`) don't render the page again. See
+  "Caching pages" in doc/PAGES.md.
+- **`listing` in `server`**, and `--listing`: lists the files of folders without an
+  `index.html`, which was the default.
+
 ### Changed
 
+- `directory` doesn't serve dotfiles (ex. `.env`, `.git/`) except in
+  `/.well-known/`, and a folder without an `index.html` is a `404` instead of a
+  list of its files. See "Hidden files" in doc/SERVER.md.
+- When a visitor leaves before a `GET` is done, what its script waits for (ex.
+  `rest.request`) is stopped. With `cache`, 5 seconds later.
 - `insecure_no_verify_tls` requests use `HTTP_PROXY`/`HTTPS_PROXY` and HTTP/2,
   like other requests do.
 - Requests for files (`directory`, corvid) that fail are logged, ex. a 404.
@@ -37,6 +54,8 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
 
 ### Fixed
 
+- `jwt.verify` and `jwt.is_valid` with a public key and no algorithm accepted
+  tokens that anyone could sign, with the public key as an `HS256` secret.
 - A `Host` in a request's `headers` is sent. It was ignored, and the url's host
   was sent instead. The `go` export had the same problem.
 - `basic_auth` works with a password that has a `:` in it. It was a "malformed

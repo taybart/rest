@@ -167,3 +167,30 @@ func TestJWTAsymmetricAlgorithms(t *testing.T) {
 		t.Fatalf("EdDSA verify failed: %v (%v)", err, claims)
 	}
 }
+
+// A token can't pick HMAC to be verified with a public key as the secret.
+func TestJWTAlgorithmConfusion(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
+	for _, secret := range []string{pub, "\n  " + pub} {
+		for _, alg := range []string{"HS256", "HS384", "HS512"} {
+			forged, err := restlua.SignJWT(map[string]any{"sub": "admin"}, secret, restlua.JWTOptions{Algorithm: alg})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := restlua.VerifyJWT(forged, secret, restlua.JWTOptions{}); err == nil {
+				t.Errorf("%s: accepted a forged token", alg)
+			}
+			if _, _, err := restlua.VerifyJWT(forged, secret, restlua.JWTOptions{Algorithm: alg}); err != nil {
+				t.Errorf("%s: refused though it was asked for: %v", alg, err)
+			}
+		}
+	}
+}

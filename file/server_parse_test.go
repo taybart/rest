@@ -2,12 +2,16 @@ package file_test
 
 import (
 	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/taybart/rest"
 	"github.com/taybart/rest/file"
+	"github.com/taybart/rest/server"
 )
 
 func TestServerParse(t *testing.T) {
@@ -129,5 +133,44 @@ func TestServerLog(t *testing.T) {
 	}
 	if cfg.Log == nil || !cfg.Log.Static || strings.Join(cfg.Log.Headers, " ") != "User-Agent Referer" {
 		t.Errorf("got %+v", cfg.Log)
+	}
+}
+
+func TestServerLimitsParse(t *testing.T) {
+	const handler = `handler "GET" "/" {
+  fn    = "return {}"
+  %s
+}`
+	parseServer := func(block string) (server.Config, error) {
+		path := filepath.Join(t.TempDir(), "s.rest")
+		if err := os.WriteFile(path, []byte("server {\n  address = \"localhost:0\"\n"+block+"\n}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		r, err := rest.NewFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Parser.Server()
+	}
+	c, err := parseServer("max_body = \"1MB\"\nmax_renders = 3\n" + fmt.Sprintf(handler, "cache = \"1m\"\ncache_query = []"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// (empty isn't the same as not set)
+	if q := c.Handlers[0].CacheQuery; c.MaxBody != "1MB" || c.MaxRenders != 3 || q == nil || len(q) != 0 {
+		t.Errorf("got %q, %d, %#v", c.MaxBody, c.MaxRenders, q)
+	}
+	if c, err = parseServer(fmt.Sprintf(handler, `cache = "1m"`)); err != nil || c.Handlers[0].CacheQuery != nil {
+		t.Errorf("not set: got %#v, %v", c.Handlers[0].CacheQuery, err)
+	}
+	for block, want := range map[string]string{
+		`max_body = "lots"`:                      "max_body",
+		`max_renders = -1`:                       "max_renders",
+		fmt.Sprintf(handler, `cache_query = []`): "needs cache",
+		fmt.Sprintf(handler, "cache = \"1m\"\ncache_query = []\nexpect {\n query = { page = is.int }\n}"): "expect.query.page",
+	} {
+		if _, err := parseServer(block); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want %q", block, err, want)
+		}
 	}
 }

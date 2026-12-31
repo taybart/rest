@@ -197,6 +197,9 @@ func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.Resp
 	if handler.pageActions && req.Header.Get(StateHeader) == "" {
 		return Response{Status: http.StatusBadRequest, Body: json.RawMessage(`{"error": "missing ` + StateHeader + ` header"}`)}, true, nil
 	}
+	if handler.cache != nil && handler.CacheQuery != nil {
+		req = onlyQuery(req, handler.CacheQuery)
+	}
 	// cached responses (see cache.go): without middleware, before any lua runs
 	cache, cacheKey := handler.cache, ""
 	if cache != nil && (req.Method == http.MethodGet || req.Method == http.MethodHead) {
@@ -208,6 +211,21 @@ func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.Resp
 		}
 	} else {
 		cache = nil
+	}
+	waited, done, err := s.startRender(req.Context())
+	if errors.Is(err, errBusy) {
+		return busyResponse(), true, nil
+	} else if err != nil {
+		return res, false, err
+	}
+	defer done()
+	if waited && cache != nil && len(handler.Middleware) == 0 && !isRefresh(req) {
+		// (another request may have rendered it by now)
+		if hit, ok := cache.get(cacheKey); ok && !hit.stale() {
+			if cached, ok := hit.response(acceptsGzip(req)); ok {
+				return cached, true, nil
+			}
+		}
 	}
 	if (handler.Stateful || handler.Page != "") && s.states != nil {
 		id, state, isNew, err := s.states.Acquire(req)
@@ -241,8 +259,16 @@ func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.Resp
 		}
 	}
 
+	scriptCtx := req.Context()
 	if isRefresh(req) {
-		l.SetContext(req.Context()) // (its time limit)
+		l.SetContext(scriptCtx) // (its time limit)
+	} else {
+		var cancel func()
+		scriptCtx, cancel = scriptContext(req, cache != nil)
+		defer cancel()
+		// (not SetContext: a kept state's coroutines would stay cancelled)
+		restlua.SetRequestContext(l, scriptCtx)
+		defer restlua.SetRequestContext(l, nil)
 	}
 	stop, err := s.setupRequest(l, req, stateID)
 	if err != nil {
@@ -282,7 +308,8 @@ func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.Resp
 		}
 		// (a page that was sent before its actions were found reloads)
 		keepPage = interactive && !mapped.sent
-		if cache != nil && !failed {
+		// (a stopped script can still return something, ex. the error it got)
+		if cache != nil && !failed && scriptCtx.Err() == nil {
 			cache.store(handler, cacheKey, &mapped, interactive, acceptsGzip(req))
 		}
 		return mapped, true, nil
@@ -299,7 +326,7 @@ func (s *Server) RunLuaPipeline(handler *Handler, req *http.Request, w http.Resp
 		mapped, err := mapLuaResult(l, l.Get(-1))
 		mapped = s.addImportMap(mapped)
 		failed := s.logPageErrors(l, req)
-		if err == nil && cache != nil && !failed {
+		if err == nil && cache != nil && !failed && scriptCtx.Err() == nil {
 			cache.store(handler, cacheKey, &mapped, false, acceptsGzip(req))
 		}
 		return mapped, true, err

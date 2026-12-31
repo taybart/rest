@@ -9,11 +9,34 @@ import (
 	lua "github.com/taybart/midnight"
 )
 
-// stateCtx is the context a script runs with (a job's, see server/jobs.go),
-// most don't have one
+// requestCtxKey is where SetRequestContext keeps it, in the registry (shared by
+// a state's coroutines)
+const requestCtxKey = "rest.request_ctx"
+
+// SetRequestContext sets what stops the things a script waits for (requests,
+// sleep, sqlite) when it's done, nil for nothing. Unlike the state's own context
+// (SetContext), it doesn't stop lua itself, and coroutines don't keep it, so a
+// state that's used for several requests can have a new one for each.
+func SetRequestContext(l *lua.LState, ctx context.Context) {
+	var v lua.LValue = lua.LNil
+	if ctx != nil {
+		ud := l.NewUserData()
+		ud.Value = ctx
+		v = ud
+	}
+	l.SetField(l.Get(lua.RegistryIndex), requestCtxKey, v)
+}
+
+// stateCtx is the context a script runs with: the state's (a job's, see
+// server/jobs.go), or its request's
 func stateCtx(l *lua.LState) context.Context {
 	if ctx := l.Context(); ctx != nil {
 		return ctx
+	}
+	if ud, ok := l.GetField(l.Get(lua.RegistryIndex), requestCtxKey).(*lua.LUserData); ok {
+		if ctx, ok := ud.Value.(context.Context); ok {
+			return ctx
+		}
 	}
 	return context.Background()
 }

@@ -216,7 +216,7 @@ func TestStalePage(t *testing.T) {
 	}
 }
 
-// Pages w/ <Loading> are sent in parts, and what's cached is the whole page.
+// Pages with <Loading> are sent in parts, and what's cached is the whole page.
 func TestStreamPage(t *testing.T) {
 	h := pageHandler(`<h1>hi</h1><Errored fallback="sorry"><Loading fallback="hold on"><Data/></Loading></Errored>`)
 	s, upstream := staleServer(t, h)

@@ -57,6 +57,7 @@ func serveFlags() error {
 		Response:  res,
 		Proxy:     proxy,
 		SPA:       c.SPA,
+		Listing:   c.Listing,
 		TLS:       c.TLS,
 		Tailscale: c.Tailscale,
 	})

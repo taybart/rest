@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -79,6 +80,14 @@ func (p *Parser) Server() (server.Config, error) {
 		}
 		serv.Response.Body = json.RawMessage(b)
 	}
+	if serv.MaxRenders < 0 {
+		return serv, fmt.Errorf("server max_renders: must be 0 (no limit) or more, got %d", serv.MaxRenders)
+	}
+	if serv.MaxBody != "" {
+		if _, err := server.ParseSize(serv.MaxBody); err != nil {
+			return serv, fmt.Errorf("server max_body: %w", err)
+		}
+	}
 	var err error
 	if serv.Proxy, err = p.parseProxy(serv.ProxyHCL, serv.Proxy); err != nil {
 		return serv, fmt.Errorf("server proxy: %w", err)
@@ -119,6 +128,8 @@ func (p *Parser) Server() (server.Config, error) {
 				}
 			} else if len(handler.Vary) > 0 {
 				return serv, fmt.Errorf("handler %s %s: vary needs cache", handler.Method, handler.Path)
+			} else if handler.CacheQuery != nil {
+				return serv, fmt.Errorf("handler %s %s: cache_query needs cache", handler.Method, handler.Path)
 			} else if handler.BrowserCache != "" {
 				return serv, fmt.Errorf("handler %s %s: browser_cache needs cache", handler.Method, handler.Path)
 			} else if handler.Stale != "" {
@@ -173,6 +184,13 @@ func parseHandlerCache(h *server.Handler) error {
 		return fmt.Errorf("handler %s %s: cache doesn't work with stateful (each visitor has their own state)", h.Method, h.Path)
 	}
 	h.CacheTTL = ttl
+	if h.CacheQuery != nil && h.Expect != nil {
+		for name := range h.Expect.Query {
+			if !slices.Contains(h.CacheQuery, name) {
+				return fmt.Errorf("handler %s %s: expect.query.%s has to be in cache_query too", h.Method, h.Path, name)
+			}
+		}
+	}
 	if h.Stale != "" {
 		if h.StaleTTL, err = time.ParseDuration(h.Stale); err != nil || h.StaleTTL <= 0 {
 			return fmt.Errorf("handler %s %s: stale must be a duration (ex. \"24h\"), got %q", h.Method, h.Path, h.Stale)

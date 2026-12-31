@@ -15,6 +15,8 @@ These flags are for a quick server without a file (`rest -s -d ./public`). With
 	Directory to serve
     --spa:
 	Serve index.html in directory instead of 404
+    --listing:
+	List the files of folders without an index.html (never dotfiles)
     --file, -f:
 	File to run
     --cors:
@@ -105,6 +107,8 @@ server {
     directory = "./test"
     # should this be treated as a single page application (ie frontend routing) by returning index.html instead of 404 (default false)
     spa = true
+    # list the files of folders without an index.html (default false, they're a 404)
+    # listing = true
     # serve the corvid js library, for import ... from '@taybart/corvid' (default
     # false, see Corvid below)
     corvid = true
@@ -114,6 +118,11 @@ server {
     # how many lua states are kept (default 1000), and for how long when unused (default 30m)
     max_states = 1000
     state_ttl  = "30m"
+    # the biggest request body that's read, larger ones are a 413 (default "10MB",
+    # "0" for no limit, see Limits below)
+    max_body = "10MB"
+    # how many requests can run lua at once (default 0, no limit, see Limits below)
+    max_renders = 32
     # if you need a more complicated test server you can add specific handlers
     # handlers can share a path with different methods ("GET" "/path" and "POST" "/path"), "*" matches any method
     handler "GET" "/path" {
@@ -128,6 +137,8 @@ server {
         # the vary headers (see PAGES.md)
         # cache = "1m"
         # vary = ["Accept-Language"]
+        # the only query params it uses (default all, [] for none, see PAGES.md)
+        # cache_query = ["page"]
         # how long browsers keep it (the Cache-Control max-age, default: cache),
         # "0s" makes them check every time (ex. a long cache, cleared on restart)
         # browser_cache = "0s"
@@ -227,6 +238,30 @@ into rest, and lets pages import it by its package name:
 - The version is the one in the rest that's running, so it can change when rest is
   updated. A [packed server](#one-file--e-roost) keeps the one it was packed with.
 - `-e static` writes its files too.
+
+### Limits
+
+- Request bodies are read into memory before a handler's script runs, so they can
+  be at most `max_body` (default `"10MB"`, or ex. `"512KB"`, `"1GB"`, `"0"` for no
+  limit). Larger ones get a `413`. A `proxy` without middleware or an `expect` body
+  streams them, so it has no limit.
+- When a visitor leaves before a `GET` is done, what its script is waiting for
+  (`rest.request`, `sleep`, sqlite) is stopped, and logged as a `499`. With `cache`,
+  it first gets 5 more seconds, since the next visitor could use the response. Other
+  methods always finish, they can change things.
+
+- `max_renders` is how many requests can run a script at once (middleware, `fn`, and
+  `page`, and refreshes of `stale` pages). The rest wait up to 5 seconds for their turn, then get a
+  `503` with `Retry-After`. Cached responses don't need a turn (without middleware),
+  so they're still quick when a crawler asks for everything else. Websockets
+  aren't counted. A script that sends requests to its own server needs a second turn
+  for each, so leave room for those.
+
+### Hidden files
+
+A `directory` never serves dotfiles (`.env`, `.git/`, ...), except in
+`/.well-known/`. A folder without an `index.html` is a `404` too, `listing = true`
+(or `--listing`) lists its files instead, without the dotfiles.
 
 ### Browser caching of files
 
@@ -974,7 +1009,7 @@ server {
 There are some global modules available in the lua runtime.
 
 - `json` - encode and decode json (`json.encode(tbl)`, `json.decode(str)`)
-- `jwt` - sign, decode, and verify JWTs (`jwt.sign(claims, secret [, opts])`, `jwt.decode(token)`, `jwt.verify(token, secret [, opts])`, `jwt.is_valid(token [, secret, opts])`)
+- `jwt` - sign, decode, and verify JWTs (`jwt.sign(claims, secret [, opts])`, `jwt.decode(token)`, `jwt.verify(token, secret [, opts])`, `jwt.is_valid(token [, secret, opts])`). To verify with a public key, set the algorithm you expect too (`jwt.verify(token, key, 'RS256')`): `HS*` tokens are only accepted with a PEM key if you ask for them
 - `form` - encode and decode url-encoded form/query strings (`form.encode(tbl)`, `form.decode(str)`)
 - `colors` - adds terminal color escape codes and formatting functions for extra points
 - `inspect` - used to inspect lua values

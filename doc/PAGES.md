@@ -227,6 +227,9 @@ handler "GET" "/hn/post/{id}" {
   `vary = ["Accept-Language"]`), so `cache` is a promise that the page only
   depends on those. rest can't tell: a script can read cookies, `kv`, the
   time, ... Don't cache pages that show something per visitor.
+- `cache_query = ["page"]` lists the only query params the handler uses (`[]` for
+  none). Others are removed from the request, also for the script and middleware, so
+  a crawler's made up ones (`?x=1`) get the cached page instead of rendering it again.
 - Only `200`s are kept, not responses that set cookies, and not interactive
   pages (each one is for one visitor's state; a warning is logged).
 - Middleware still runs for cached responses (ex. auth).
