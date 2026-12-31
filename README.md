@@ -67,6 +67,8 @@ server {
 
 Can also serve server side rendered pages via [midnight](https://github.com/taybart/midnight) see the docs at [PAGES.md](doc/PAGES.md) for more.
 
+Outgrowing a `.rest` file? Keep it, and write the hard parts in Go: [GROWING.md](doc/GROWING.md).
+
 **Create CLI tools**
 
 ```hcl

@@ -1,0 +1,12 @@
+-- the page: it doesn't know who counted. props: grid (16 x 16 counts, row by row)
+local { map } = require('midnight.markup')
+
+return (props) -> {
+  local most = 1
+  for _, n in ipairs(props.grid) { most = math.max(most, n) }
+  return <html><body>
+    <div style="display: grid; grid-template-columns: repeat(16, 24px)">
+      {map(props.grid, n -> <i title={n} style="height: 24px; background: rgb(200 30 30 / {math.floor(n / most * 100)}%)"></i>)}
+    </div>
+  </body></html>
+}

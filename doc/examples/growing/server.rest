@@ -1,0 +1,41 @@
+# a map of taxi pickups, for doc/GROWING.md: the same data from midnight and from go
+#
+#   cd doc/examples/growing && go run .
+#   http://localhost:18080/?driver=7
+#
+# /prototype runs with the rest binary too, / needs the go program (main.go)
+server {
+  address = "localhost:18080"
+
+  # 200k made up pickups: { x, y, hour } as json, 10 drivers
+  setup = <<-MN
+    local db = sqlite.open("pickups.db")
+    db:exec("create table if not exists pickups (id integer primary key, driver integer, at text)")
+    db:exec("create index if not exists pickups_driver on pickups (driver)")
+    if !db:row("select 1 from pickups limit 1") {
+      db:exec([[
+        with recursive n(i) as (select 1 union all select i + 1 from n where i < 200000)
+        insert into pickups (driver, at)
+        select i % 10, json_array(i * 7919 % 15000, i * 104729 % 15000, i % 24) from n
+      ]])
+    }
+  MN
+
+  # 1. the prototype: all midnight
+  handler "GET" "/prototype" {
+    fn = <<-MN
+      local grid = require('grid')
+      local Map = require('map')
+      return <Map grid={grid.pickups(tonumber(rest.req:query('driver')) || 0, 12)}/>
+    MN
+  }
+
+  # 2. the same page, the counting is go
+  handler "GET" "/{$}" {
+    fn = <<-MN
+      local grid = require('app.pickups')
+      local Map = require('map')
+      return <Map grid={grid.pickups(tonumber(rest.req:query('driver')) || 0, 12)}/>
+    MN
+  }
+}

@@ -13,6 +13,10 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
   connects to another address for a host, like curl's `--resolve`, for requests
   and sockets. The `curl` export has it as `--connect-to`. See "Config/Locals"
   in doc/CLIENT.md.
+- **Go functions in scripts.** Go programs that run `.rest` files can add their own
+  functions with `restlua.LuaFuncs("app.db", ...)`, and scripts use them with
+  `require('app.db')`. See "Go functions" in doc/SERVER.md, and
+  doc/GROWING.md for when to do that, with an example.
 - **`<Loading>` and `<Errored>` in pages.** A page that waits for a request is
   shown right away, with a fallback for the slow part, which is sent once it's
   ready. `<Errored>` shows a fallback if it fails. See "Slow pages" in

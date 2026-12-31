@@ -279,3 +279,6 @@ built on the same pieces (its state store, mounting, and response mapping).
 In a Go app, page scripts only get midnight's stdlib, not rest's (`rest.req`,
 `rest.request`, `json`, ...): the app passes data in as props and Go
 functions instead.
+
+To keep rest's globals (and the `.rest` file), run rest's server from Go instead, with
+[Go functions as modules](SERVER.md#go-functions-restlualuafuncs).

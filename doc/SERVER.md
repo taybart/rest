@@ -338,6 +338,51 @@ rest.req = {
 }
 ```
 
+### Go functions (`restlua.LuaFuncs`)
+
+A Go program can run a `.rest` file's server, and give its scripts Go functions, as a module:
+
+```go
+import (
+	lua "github.com/taybart/midnight"
+	"github.com/taybart/midnight/luaconv"
+	"github.com/taybart/rest"
+	restlua "github.com/taybart/rest/lua"
+)
+
+func main() {
+	restlua.LuaFuncs("app.db", map[string]lua.LGFunction{
+		"find": func(l *lua.LState) int {
+			user, err := db.Find(restlua.Context(l), l.CheckString(1))
+			if err != nil {
+				l.RaiseError("find: %s", err)
+			}
+			l.Push(luaconv.FromGo(l, map[string]any{"name": user.Name}))
+			return 1
+		},
+	})
+	r, err := rest.NewFile("server.rest")
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Fatal(r.RunServer())
+}
+```
+
+```midnight
+local db = require('app.db')
+local user = db.find('alice')          -- Go errors are lua errors
+local ok, err = pcall(db.find, 'nope')
+```
+
+- Every script can `require` it: handlers, pages, middleware, jobs, websockets, `setup`, `after` hooks, and `cli` blocks. A module file with the same name isn't used.
+- Requests run at the same time, so the functions have to be safe to call concurrently.
+- `restlua.Context(l)` is done when the script's request goes away (or a job times out).
+- Add modules before running anything. They're for the whole process, and adding the same name twice panics.
+- The `rest` binary doesn't have them, so scripts that use them only work in your program.
+
+See [GROWING.md](GROWING.md) for when this is worth it, and an example that runs.
+
 ### Dynamic blocks
 
 Block labels (ex. a handler's path) can't be expressions in HCL, so a

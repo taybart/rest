@@ -11,6 +11,7 @@ For full reference documentation and working examples, read:
 - `references/CLIENT.md` — Detailed client config, functions, Lua `after` hooks, `expect` matchers, WebSockets, `ctx`, and `cli` blocks.
 - `references/SERVER.md` — Detailed server config, routes, `handler` functions, `middleware`, scheduled `job`s, `kv` store, and `setup` hooks.
 - `references/PAGES.md` — HTML apps on the server: returning midnight markup, interactive `page` handlers, fetching data with `rest.request`, and stateful handlers.
+- `references/GROWING.md` — When a project outgrows a `.rest` file: what to try first, and running it from a Go program that gives its scripts Go functions (`restlua.LuaFuncs`).
 - `references/examples/` — Complete client (`references/examples/client/`) and server (`references/examples/server/`) `.rest` files.
 
 ---

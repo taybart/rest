@@ -1,0 +1,21 @@
+-- the prototype of pickups/pickups.go: where a driver picks people up before an hour, as a
+-- SIZE x SIZE grid of counts, one list, row by row
+local SIZE, CITY = 16, 15000 -- the city is 15km x 15km, x and y are meters
+
+local M = {}
+
+function M.pickups(driver, before) {
+  local out = {}
+  for i = 1, SIZE * SIZE { out[i] = 0 }
+  local db = sqlite.open("pickups.db")
+  for _, r in ipairs(db:query("select at from pickups where driver = ?", driver)) {
+    local [x, y, hour] = json.decode(r.at)
+    if hour < before {
+      local cell = math.floor(y * SIZE / CITY) * SIZE + math.floor(x * SIZE / CITY) + 1
+      out[cell] += 1
+    }
+  }
+  return out
+}
+
+return M
