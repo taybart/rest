@@ -2,7 +2,7 @@
 
 Release notes from the [GitHub releases](https://github.com/taybart/rest/releases), newest first.
 
-## Unreleased
+## [v0.15.0](https://github.com/taybart/rest/releases/tag/v0.15.0) - 2027-01-02
 
 ### New
 
@@ -28,7 +28,6 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
 - **`stale` in handlers with `cache`.** `stale = "24h"` shows an expired page for
   that long, and replaces its content once a new one is ready, without a reload.
   If that fails, the old one stays. See "Caching pages" in doc/PAGES.md.
-
 - **`--version`** prints the version, and the commit it was built from.
 - **`max_body` in `server`.** Request bodies over it (default `"10MB"`) get a
   `413`. There was no limit, so one request could use all of the memory. See
@@ -41,13 +40,19 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
 - **`listing` in `server`**, and `--listing`: lists the files of folders without an
   `index.html`, which was the default.
 
+### Breaking changes
+
+- **`directory` doesn't serve dotfiles** (ex. `.env`, `.git/`), except in
+  `/.well-known/`. See "Hidden files" in doc/SERVER.md.
+- **A folder without an `index.html` is a `404`**, not a list of its files.
+  `listing = true` or `--listing` brings the list back.
+- **Request bodies over 10MB get a `413`.** Set `max_body` in `server` for bigger
+  uploads.
+
 ### Changed
 
 - The `-e systemd` unit logs with the site's name instead of `rest`
   (`SyslogIdentifier=%i`). Export and install it again to get that.
-- `directory` doesn't serve dotfiles (ex. `.env`, `.git/`) except in
-  `/.well-known/`, and a folder without an `index.html` is a `404` instead of a
-  list of its files. See "Hidden files" in doc/SERVER.md.
 - When a visitor leaves before a `GET` is done, what its script waits for (ex.
   `rest.request`) is stopped. With `cache`, 5 seconds later.
 - `insecure_no_verify_tls` requests use `HTTP_PROXY`/`HTTPS_PROXY` and HTTP/2,
@@ -58,7 +63,7 @@ Release notes from the [GitHub releases](https://github.com/taybart/rest/release
   `--dev`, so browsers check for a newer one instead of using an old one. A
   `Cache-Control` in the server's `response` headers still wins.
 
-### Fixed
+### Fixes
 
 - `jwt.verify` and `jwt.is_valid` with a public key and no algorithm accepted
   tokens that anyone could sign, with the public key as an `HS256` secret.
