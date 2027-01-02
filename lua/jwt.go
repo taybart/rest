@@ -482,7 +482,11 @@ func parseLuaJWTOpts(l *lua.LState, idx int) JWTOptions {
 	case lua.LString:
 		opts.Algorithm = string(v)
 	case *lua.LTable:
-		m := luaconv.TableToMap(v)
+		m, err := TableToMap(v)
+		if err != nil {
+			l.RaiseError("jwt: the options table %v", err)
+			return opts
+		}
 		if alg, ok := m["alg"].(string); ok {
 			opts.Algorithm = alg
 		}
@@ -522,7 +526,11 @@ func luaJWTSign(l *lua.LState) int {
 	secret := l.OptString(2, "")
 	opts := parseLuaJWTOpts(l, 3)
 
-	claims := luaconv.TableToMap(claimsTbl)
+	claims, err := TableToMap(claimsTbl)
+	if err != nil {
+		l.RaiseError("jwt.sign: the claims table %v", err)
+		return 0
+	}
 	token, err := SignJWT(claims, secret, opts)
 	if err != nil {
 		l.RaiseError("jwt.sign: %v", err)

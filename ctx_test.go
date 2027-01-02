@@ -92,11 +92,17 @@ test "seeded" {
 // a server's ctx is one request's: shared by its middleware, handler, and
 // request blocks
 func TestCtxOnServer(t *testing.T) {
+	api := echoAPI(t)
 	r := parseSource(t, fmt.Sprintf(`
 request "use" {
   skip  = true
   url   = "%s/${ctx.user}"
   after = "rest.ctx.seen = rest.res.body"
+}
+request "returns cycle" {
+  skip  = true
+  url   = "%s/x"
+  after = "local t = {}; t.t = t; return t"
 }
 server {
   address = ":0"
@@ -130,7 +136,13 @@ server {
       return { status = 200, body = tostring(err) }
     MN
   }
-}`, echoAPI(t)))
+  handler "GET" "/returns-cycle" {
+    fn = <<-MN
+      local res, err = rest.request('returns cycle')
+      return { status = 200, body = tostring(err) }
+    MN
+  }
+}`, api, api))
 	s, err := r.Server()
 	if err != nil {
 		t.Fatal(err)
@@ -151,5 +163,8 @@ server {
 	}
 	if _, body, _ = get(t, ts.URL+"/cycle"); !strings.Contains(body, "rest.ctx.user contains itself") {
 		t.Errorf("cycle: got %q", body)
+	}
+	if _, body, _ = get(t, ts.URL+"/returns-cycle"); !strings.Contains(body, "returned a table that contains itself") {
+		t.Errorf("returns cycle: got %q", body)
 	}
 }

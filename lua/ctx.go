@@ -70,17 +70,41 @@ func CtxValues(l *lua.LState) (map[string]any, error) {
 		switch v.Type() {
 		case lua.LTString, lua.LTNumber, lua.LTBool:
 		case lua.LTTable:
-			if err == nil && hasCycle(v.(*lua.LTable), map[*lua.LTable]bool{}) {
-				err = fmt.Errorf("rest.ctx.%s contains itself, request blocks can't use it", k.String())
-			}
 		default:
 			return
 		}
-		if err == nil {
-			values[lua.LVAsString(k)] = luaconv.ToGo(v)
+		if err != nil {
+			return
 		}
+		value, convErr := ToGo(v)
+		if convErr != nil {
+			err = fmt.Errorf("rest.ctx.%s %w, request blocks can't use it", k.String(), convErr)
+			return
+		}
+		values[lua.LVAsString(k)] = value
 	})
 	return values, err
+}
+
+var errCycle = errors.New("contains itself")
+
+// ToGo is luaconv.ToGo, with an error for a table that contains itself. Copying
+// one never ends, and go can't recover from a stack overflow: it would take
+// the whole process (ex. a server) down.
+func ToGo(v lua.LValue) (any, error) {
+	if t, ok := v.(*lua.LTable); ok && hasCycle(t, map[*lua.LTable]bool{}) {
+		return nil, errCycle
+	}
+	return luaconv.ToGo(v), nil
+}
+
+// TableToMap is luaconv.TableToMap, with an error for a table that contains
+// itself (see ToGo).
+func TableToMap(t *lua.LTable) (map[string]any, error) {
+	if hasCycle(t, map[*lua.LTable]bool{}) {
+		return nil, errCycle
+	}
+	return luaconv.TableToMap(t), nil
 }
 
 // hasCycle is true if t contains itself, or one of the tables it's in

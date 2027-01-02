@@ -2,6 +2,7 @@ package request
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httputil"
@@ -130,7 +131,11 @@ func execute(l *lua.LState, code, lang string) ([]any, error) {
 	}
 	var returns []any
 	for i := base + 1; i <= l.GetTop(); i++ {
-		returns = append(returns, luaconv.ToGo(l.Get(i)))
+		v, err := restlua.ToGo(l.Get(i))
+		if err != nil {
+			return nil, fmt.Errorf("returned a table that %w", err)
+		}
+		returns = append(returns, v)
 	}
 	return returns, nil
 }

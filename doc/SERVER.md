@@ -1067,7 +1067,7 @@ There are some global modules available in the lua runtime.
 - `tools` - various helper functions, check out the [tools](https://github.com/taybart/rest/blob/main/lua/modules/tools.lua) module for commented functions
 - `kv` - in-memory key/value store that persists between requests (concurrency-safe)
     - `kv.get(key)` - get value from kv cache, returns nil if key doesn't exist
-    - `kv.set(key, value)` - set a key's value, can be any Lua value or nested table (passing `nil` deletes the key)
+    - `kv.set(key, value)` - set a key's value, can be any Lua value or nested table (passing `nil` deletes the key). Tables are copied, and one that contains itself is an error
     - `kv.del(key)` - delete a key from the kv cache
     - `kv.all()` - return a table of all key/value pairs in the kv cache
 

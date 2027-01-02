@@ -57,8 +57,11 @@ func (s *Server) kvCacheLoader(l *lua.LState) int {
 	}
 	set := func(l *lua.LState) int {
 		key := l.ToString(1)
-		value := l.Get(2)
-		goVal := luaconv.ToGo(value)
+		goVal, err := restlua.ToGo(l.Get(2))
+		if err != nil {
+			l.RaiseError("kv.set: the value for %q %v", key, err)
+			return 0
+		}
 		s.kvMu.Lock()
 		if s.kv == nil {
 			s.kv = make(map[string]any)

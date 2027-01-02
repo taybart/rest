@@ -12,7 +12,6 @@ import (
 	"sync"
 
 	lua "github.com/taybart/midnight"
-	"github.com/taybart/midnight/luaconv"
 	"github.com/taybart/midnight/parse"
 )
 
@@ -115,7 +114,11 @@ func RegisterModules(l *lua.LState) error {
 		switch v := toCopy.(type) {
 		case *lua.LTable:
 			// Marshal table to string
-			tbl := luaconv.TableToMap(v)
+			tbl, err := TableToMap(v)
+			if err != nil {
+				l.Push(lua.LBool(false))
+				return 1
+			}
 			b, err := json.Marshal(tbl)
 			if err != nil {
 				l.Push(lua.LBool(false))
